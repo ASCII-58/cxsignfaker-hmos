@@ -106,6 +106,10 @@ struct ClassIcon {
         .borderColor($r('app.color.class_icon_border'))
         .borderWidth(2).borderRadius(12)
         .alt($r('app.media.foreground'))
+        // 声明式动画：早期逐项 animateTo 定时器导致列表卡顿，勿改回
+        .opacity(this.isLoaded ? 1 : 0)
+        .scale({ x: this.isLoaded ? 1 : 0.85, y: this.isLoaded ? 1 : 0.85 })
+        .animation({ duration: 300, curve: Curve.EaseOut })
     }
     .width(44).height(44).borderRadius(12).clip(true)
     .onAppear(async () => {
@@ -745,6 +749,10 @@ export default struct HomePage {
           ForEach(this.classList, (classInfo: ClassInfo, index: number) => {
             ListItem() { ClassListItem({ classInfo: classInfo }) }.width('100%')
             .onClick(() => { this.pageInfos.pushPath({ name: 'ActivityListPage', param: classInfo }); })
+            // 延迟封顶：课程很多时避免逐项拖出长动画；勿改回逐项 animateTo 定时器（曾致列表卡顿）
+            .transition(TransitionEffect.OPACITY
+              .combine(TransitionEffect.translate({ y: 16 }))
+              .animation({ duration: 300, curve: Curve.EaseOut, delay: Math.min(index, 8) * 40 }))
           }, (classInfo: ClassInfo) => classInfo.id)
         }
         .divider({ strokeWidth: 0.5, color: $r('sys.color.comp_divider'), startMargin: 72, endMargin: 16 })
