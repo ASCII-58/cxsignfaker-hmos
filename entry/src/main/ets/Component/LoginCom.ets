@@ -1,5 +1,5 @@
 import { promptAction } from '@kit.ArkUI';
-import { DatabaseManager, UserData, UserDataAndId } from '../utils/DataBase';
+import { DatabaseManager, UserData, UserDataAndId, InsertUserResult } from '../utils/DataBase';
 import { loginFunction } from '../utils/Login';
 import { ChaoxingUtils } from '../utils/utils';
 import { hdsEffect } from '@kit.UIDesignKit';
@@ -36,11 +36,11 @@ export struct loginByCommon {
             uid: info.uid
           };
           let operationResult = await dbManager.insertUser(userData)
-          if (operationResult === 1) {
+          if (operationResult === InsertUserResult.Success) {
             promptAction.showToast({ message: '登录成功', duration: 2000 })
             this.otherUserList = await dbManager.getAllUsers()
             this.isShow = !this.isShow
-          } else if (operationResult === 0) {
+          } else if (operationResult === InsertUserResult.Failed) {
             promptAction.showToast({ message: '数据库异常，可能需要重启应用', duration: 10000 })
           } else {
             promptAction.showToast({ message: '用户已登录', duration: 2000 })

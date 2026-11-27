@@ -10,6 +10,14 @@ interface UserData {
   uid: number
 }
 
+/** insertUser 结果码：用具名枚举替代散落的魔数，调用方无需记忆 -1/-2 的含义 */
+enum InsertUserResult {
+  Success = 1,
+  PhoneExists = -1,
+  HostExists = -2,
+  Failed = 0
+}
+
 export interface UserDataAndId {
   id: number
   phone: string;
@@ -187,9 +195,9 @@ class DatabaseManager {
    * 插入用户数据（统一处理主用户和其他用户）
    * @param userData 用户数据对象
    * @param isHost 是否插入为主用户，默认false
-   * @returns 插入结果状态码：1-成功，-1-手机号已存在，-2-主用户已存在，0-失败
+   * @returns 具名结果码，见 InsertUserResult
    */
-  public async insertUser(userData: UserData, isHost: boolean = false): Promise<number> {
+  public async insertUser(userData: UserData, isHost: boolean = false): Promise<InsertUserResult> {
     if (!this.rdbStore) {
       throw new Error('Database not initialized. Call init() first.');
     }
@@ -211,7 +219,7 @@ class DatabaseManager {
         const phoneExists = await this.checkPhoneExists(userData.phone);
         if (phoneExists) {
           this.rdbStore.rollBack();
-          return -1; // 手机号已存在
+          return InsertUserResult.PhoneExists;
         }
 
         // 如果是主用户，检查是否已有主用户
@@ -219,7 +227,7 @@ class DatabaseManager {
           const isHostUserEmpty = await this.isHostUserTableEmpty();
           if (!isHostUserEmpty) {
             this.rdbStore.rollBack();
-            return -2; // 主用户已存在
+            return InsertUserResult.HostExists;
           }
         }
 
@@ -246,20 +254,17 @@ class DatabaseManager {
           throw new Error('插入操作未成功，记录数未增加');
         }
 
-
         hilog.info(0x0000, 'DB',
           `Successfully inserted ${isHost ? 'host' : 'other'} user: ${userData.phone.substring(0, 3)}***`);
-        return 1; // 插入成功
+        return InsertUserResult.Success;
 
       } catch (error) {
-        // 回滚事务
         this.rdbStore.rollBack();
-        throw Error(error);
+        throw new Error('插入失败,' + (error as Error).message);
       }
     } catch (err) {
-      // 外层错误处理
-      hilog.error(0x0000, 'DB', `Failed to insert ${isHost ? 'host' : 'other'} user: ${err.message}`);
-      return 0; // 插入失败
+      hilog.error(0x0000, 'DB', `Failed to insert ${isHost ? 'host' : 'other'} user: ${(err as Error).message}`);
+      return InsertUserResult.Failed;
     }
   }
 
@@ -1241,5 +1246,5 @@ class DatabaseManager {
   }
 }
 export {
-  DatabaseManager, UserData
+  DatabaseManager, UserData, InsertUserResult
 }

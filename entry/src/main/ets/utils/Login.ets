@@ -3,7 +3,7 @@ import http from '@ohos.net.http';
 import { ChaoxingUtils } from './utils';
 import { JSON, url } from '@kit.ArkTS';
 import { ChaoXingApi } from './PublicAPI';
-import { DatabaseManager } from './DataBase';
+import { DatabaseManager, InsertUserResult } from './DataBase';
 import { common, StartupTask } from '@kit.AbilityKit';
 import { BusinessError, request } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -35,6 +35,8 @@ export interface LoginResult {
   ok: boolean
   message: string
   cookies?: string
+  /** 账号密码错误等凭证问题，供深链导入区分"账密错误"与"已添加" */
+  credentialError?: boolean
 }
 
 /** 深链导入结果：message 为面向用户的文案，成功时附带已写入的用户详情 */
@@ -110,7 +112,8 @@ export class loginFunction {
           hilog.error(DOMAIN, TAG, 'Login failed: Invalid username or password');
           return {
             ok: false,
-            message: '账号或密码错误'
+            message: '账号或密码错误',
+            credentialError: true
           };
         }
       } else {
@@ -277,7 +280,7 @@ export class loginFunction {
 
       if (!loginResult.ok || !loginResult.cookies) {
         hilog.error(DOMAIN, TAG, 'LoginByURL: Failed to get cookie');
-        return fail(loginResult.message)
+        return fail(loginResult.credentialError ? '账密错误' : loginResult.message)
       }
 
       const cookie = loginResult.cookies
@@ -296,15 +299,18 @@ export class loginFunction {
         cookies: cookie
       })
 
-      if (insertResult === 1) {
-        hilog.info(DOMAIN, TAG, 'User added successfully via URL');
-        return {
-          message: '添加成功', success: true,
-          userName: userInfo.uname, userPhone: phone, userUid: userInfo.uid, userPic: userInfo.pic
-        }
-      } else {
-        hilog.error(DOMAIN, TAG, 'Failed to add user: Invalid credentials or already logged in');
-        return fail('链接的手机号或密码有误或已经登录')
+      switch (insertResult) {
+        case InsertUserResult.Success:
+          hilog.info(DOMAIN, TAG, 'User added successfully via URL');
+          return {
+            message: '添加成功', success: true,
+            userName: userInfo.uname, userPhone: phone, userUid: userInfo.uid, userPic: userInfo.pic
+          }
+        case InsertUserResult.PhoneExists:
+          return fail('已添加')
+        default:
+          hilog.error(DOMAIN, TAG, `Failed to add user via URL. code=${insertResult}`);
+          return fail('添加失败，请稍后重试')
       }
     } catch (error) {
       hilog.error(DOMAIN, TAG, `Login by URL failed: ${error.message}`);
