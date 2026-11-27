@@ -37,6 +37,16 @@ export interface LoginResult {
   cookies?: string
 }
 
+/** 深链导入结果：message 为面向用户的文案，成功时附带已写入的用户详情 */
+export interface UrlImportResult {
+  message: string
+  success: boolean
+  userName: string
+  userPhone: string
+  userUid: number
+  userPic: string
+}
+
 // Cache entry interface for user info
 interface UserInfoCacheEntry {
   data: UserInfo;
@@ -241,42 +251,43 @@ export class loginFunction {
    * 通过url添加其他用户
    * @param stringURL
    */
-  static async LoginByURL(stringURL: string): Promise<string> {
-    // 输入验证
+  static async LoginByURL(stringURL: string): Promise<UrlImportResult> {
+    const fail = (message: string): UrlImportResult => ({
+      message, success: false, userName: '', userPhone: '', userUid: 0, userPic: ''
+    })
     if (!stringURL || stringURL.trim().length === 0) {
       hilog.error(DOMAIN, TAG, 'LoginByURL: Empty URL provided');
-      return '请提供有效的URL'
+      return fail('请提供有效的URL')
     }
-    
+
     try {
       let urlParse = urlTools.parseUrlParams(stringURL)
       let phone = urlParse['phone']
       let pwd = urlParse['pwd']
-      
-      // 验证必需参数
+
       if (!phone || !pwd) {
         hilog.error(DOMAIN, TAG, 'LoginByURL: Missing phone or password in URL');
-        return 'URL格式错误：缺少必需参数'
+        return fail('URL格式错误：缺少必需参数')
       }
-      
+
       hilog.debug(DOMAIN, TAG, `Parsing login URL for phone: ${phone?.substring(0, 3)}***`);
       let AESPhone = ChaoxingUtils.encryptByAES(phone)
       let body = ChaoxingUtils.getLoginBody(AESPhone, pwd);
       const loginResult = await loginFunction.LoginChaoXing(body)
-      
+
       if (!loginResult.ok || !loginResult.cookies) {
         hilog.error(DOMAIN, TAG, 'LoginByURL: Failed to get cookie');
-        return loginResult.message
+        return fail(loginResult.message)
       }
-      
+
       const cookie = loginResult.cookies
-      let userInfo = await loginFunction.getUserInfo(cookie)
-      
+      let userInfo = await loginFunction.getUserInfo(cookie, false)
+
       if (userInfo.msg !== 'successful') {
         hilog.error(DOMAIN, TAG, 'LoginByURL: Failed to get user info');
-        return '获取用户信息失败'
+        return fail('获取用户信息失败')
       }
-      
+
       const dbManager = DatabaseManager.getInstance()
       const insertResult = await dbManager.insertUser({
         phone: phone,
@@ -284,17 +295,20 @@ export class loginFunction {
         uid: userInfo.uid,
         cookies: cookie
       })
-      
+
       if (insertResult === 1) {
         hilog.info(DOMAIN, TAG, 'User added successfully via URL');
-        return '添加成功'
+        return {
+          message: '添加成功', success: true,
+          userName: userInfo.uname, userPhone: phone, userUid: userInfo.uid, userPic: userInfo.pic
+        }
       } else {
         hilog.error(DOMAIN, TAG, 'Failed to add user: Invalid credentials or already logged in');
-        return '链接的手机号或密码有误或已经登录'
+        return fail('链接的手机号或密码有误或已经登录')
       }
     } catch (error) {
       hilog.error(DOMAIN, TAG, `Login by URL failed: ${error.message}`);
-      return '请使用正确的url'
+      return fail('请使用正确的url')
     }
   }
 

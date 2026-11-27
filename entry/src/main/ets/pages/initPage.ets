@@ -7,7 +7,8 @@ import { GITHUB_RUST_API } from '../utils/PublicAPI';
 import { checkForUpdate, openDownloadLink, shouldOpenDownloadLink } from '../utils/updateChecker';
 import { ChaoxingUtils } from '../utils/utils';
 import { UpdateDialog } from '../Component/UpdateDialog';
-import promptAction from '@ohos.promptAction';
+import { idleImportState, ImportSheetInfo } from '../utils/ImportState';
+import { ImportStatusSheet } from '../Component/ImportStatusSheet';
 
 const TAG = 'InitPage';
 const DOMAIN = 0x0001;
@@ -33,22 +34,27 @@ const HTTP_SUCCESS_CODE = 200;
 @Component
 struct UI {
   @Provide('pathInfos') pathInfos: NavPathStack = new NavPathStack();
-  @StorageLink('importResultMessage') @Watch('onImportResultChanged') importResultMessage: string = ''
+  @StorageLink('importSheetInfo') @Watch('onImportSheetChanged') importSheetInfo: ImportSheetInfo = idleImportState()
+  @State importSheetVisible: boolean = false
   private updateDialog: CustomDialogController | undefined = undefined;
 
   async aboutToAppear() {
     await this.applyColorMode()
   }
 
-  onImportResultChanged() {
-    this.showImportResultToast()
+  onImportSheetChanged() {
+    this.syncImportSheet()
   }
 
-  showImportResultToast() {
-    if (this.importResultMessage) {
-      promptAction.showToast({ message: this.importResultMessage, duration: 2500 })
-      this.importResultMessage = ''
+  syncImportSheet() {
+    if (this.importSheetInfo.status !== 'idle') {
+      this.importSheetVisible = true
     }
+  }
+
+  @Builder
+  importStatusSheetBuilder() {
+    ImportStatusSheet()
   }
 
   build() {
@@ -61,8 +67,15 @@ struct UI {
     .borderRadius($r('sys.float.corner_radius_level8'))
     .height('100%')
     .width('100%')
+    .bindSheet($$this.importSheetVisible, this.importStatusSheetBuilder(), {
+      height: 'auto', detents: [SheetSize.MEDIUM],
+      backgroundColor: $r('app.color.page_background'),
+      onDisappear: () => {
+        this.importSheetInfo = idleImportState()
+      }
+    })
     .onAppear(async () => {
-      this.showImportResultToast()
+      this.syncImportSheet()
       await this.checkAppStatus();
       this.checkUpdate();
       const dbManager = DatabaseManager.getInstance()

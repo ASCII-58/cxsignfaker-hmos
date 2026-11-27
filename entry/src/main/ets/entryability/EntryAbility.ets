@@ -7,6 +7,7 @@ import { ChaoxingUtils } from '../utils/utils';
 import { CrashReporter } from '../utils/CrashReporter';
 import { LeaderboardReporter } from '../utils/LeaderboardReporter';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { idleImportState, ImportSheetInfo, parseImportPhone } from '../utils/ImportState';
 
 const DOMAIN = 0x0000;
 const TAG = 'DB_INIT';
@@ -25,7 +26,7 @@ export default class EntryAbility extends UIAbility {
     this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
 
-    AppStorage.setOrCreate('importResultMessage', '');
+    AppStorage.setOrCreate('importSheetInfo', idleImportState());
     // 冷启动：数据库尚未就绪，先暂存深链 URI，待 onWindowStageCreate 中初始化完成后再导入
     if (want.uri?.startsWith(IMPORT_URI_PREFIX)) {
       AppStorage.setOrCreate('pendingImportUri', want.uri);
@@ -49,11 +50,50 @@ export default class EntryAbility extends UIAbility {
    * 承接 cxsignhmos://import 深链：复用 LoginByURL 解析 phone/pwd 并导入副用户
    */
   private async handleImportUri(uri: string): Promise<void> {
+    const info: ImportSheetInfo = {
+      status: 'loading', message: '',
+      userName: '', userPhone: parseImportPhone(uri), userUid: 0, userPic: ''
+    };
+    AppStorage.setOrCreate('importSheetInfo', info);
     try {
-      const message = await loginFunction.LoginByURL(uri);
-      AppStorage.setOrCreate('importResultMessage', message);
+      const result = await loginFunction.LoginByURL(uri);
+      const next: ImportSheetInfo = {
+        status: result.success ? 'success' : 'error', message: result.message,
+        userName: result.userName, userPhone: result.userPhone || info.userPhone,
+        userUid: result.userUid, userPic: result.userPic
+      };
+      AppStorage.setOrCreate('importSheetInfo', next);
+      if (result.success) {
+        await this.refreshImportedUserCookies(result.userUid);
+      }
     } catch (error) {
-      AppStorage.setOrCreate('importResultMessage', '导入失败：' + (error as Error).message);
+      const next: ImportSheetInfo = {
+        status: 'error', message: '导入失败：' + (error as Error).message,
+        userName: '', userPhone: info.userPhone, userUid: 0, userPic: ''
+      };
+      AppStorage.setOrCreate('importSheetInfo', next);
+    }
+  }
+
+  /** 新导入用户的 cookie 可能与启动时的批量刷新交错，成功后补刷一次以拿到有效会话 */
+  private async refreshImportedUserCookies(uid: number): Promise<void> {
+    if (!uid) {
+      return;
+    }
+    try {
+      const dbManager = DatabaseManager.getInstance();
+      const users = await dbManager.getAllUsers();
+      const imported = users.find((u) => u.uid === uid);
+      if (!imported) {
+        return;
+      }
+      const loginBody = ChaoxingUtils.getLoginBody(ChaoxingUtils.encryptByAES(imported.phone), imported.pwd);
+      const loginResult = await loginFunction.LoginChaoXing(loginBody);
+      if (loginResult.ok && loginResult.cookies) {
+        await dbManager.updateUser(imported.id, { cookies: loginResult.cookies }, false);
+      }
+    } catch (error) {
+      hilog.error(DOMAIN, TAG, 'Refresh imported user cookies failed: %{public}s', (error as Error).message);
     }
   }
 

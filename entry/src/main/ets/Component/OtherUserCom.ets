@@ -9,6 +9,7 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { UIContext } from '@kit.ArkUI';
 import { promptAction } from '@kit.ArkUI';
+import ShareUrl, { SharePlatform } from '../utils/ShareUrl';
 
 const TAG = 'OtherUserItem';
 const DOMAIN = 0x0009;
@@ -24,6 +25,8 @@ export struct OtherUserItem {
   @State userName: string = ''
   @State isLoaded: boolean = false;
   @State shareDialogVisible: boolean = false;
+  @State shareStep: number = 0;
+  @State selectedPlatform: SharePlatform = 'harmony';
   @State iconPressed: string = '';
   @State shareLoading: boolean = false;
   private dbManger: DatabaseManager = DatabaseManager.getInstance()
@@ -31,6 +34,20 @@ export struct OtherUserItem {
   private context: Context = this.uiContext.getHostContext() as Context;
 
   @Builder QRShareSheetContent() {
+    Column() {
+      if (this.shareStep === 2) {
+        this.PlatformPickerContent()
+      } else {
+        this.QRCodeStepContent()
+      }
+    }
+    .width('100%').height('100%')
+    .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+    .borderRadius({ topLeft: 20, topRight: 20 })
+  }
+
+  @Builder
+  QRCodeStepContent() {
     Column() {
       Text('分享用户').fontSize(24).fontWeight(FontWeight.Bold)
         .width('100%').textAlign(TextAlign.Start).padding({ left: 20, bottom: 20 })
@@ -62,12 +79,59 @@ export struct OtherUserItem {
         })
     }
     .width('100%').height('100%')
+  }
+
+  @Builder
+  PlatformPickerContent() {
+    Column() {
+      Column().width(36).height(4).borderRadius(2).margin({ top: 10 })
+        .backgroundColor($r('app.color.secondary_text'))
+      Text('分享给谁').fontSize(24).fontWeight(FontWeight.Bold)
+        .width('100%').textAlign(TextAlign.Start).padding({ left: 20, bottom: 20 })
+      Column() {
+        Row() {
+          Column() {
+            Text('鸿蒙用户').fontSize(18).fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.primary_text'))
+            Text('扫码后直接在本应用打开，一键导入').fontSize(13)
+              .fontColor($r('app.color.secondary_text')).margin({ top: 4 })
+          }
+          .alignItems(HorizontalAlign.Start).layoutWeight(1)
+          if (this.selectedPlatform === 'harmony') {
+            Image($r('app.media.ic_public_ok')).width(20).height(20).fillColor($r('app.color.selected'))
+          }
+        }
+        .width('100%').padding(16).backgroundColor($r('app.color.card_background'))
+        .borderRadius(12).margin({ bottom: 12 })
+        .onClick(() => { this.selectedPlatform = 'harmony'; this.shareStep = 1 })
+
+        Row() {
+          Column() {
+            Text('安卓用户').fontSize(18).fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.primary_text'))
+            Text('扫码后由安卓版 ChaoxingSignFaker 导入').fontSize(13)
+              .fontColor($r('app.color.secondary_text')).margin({ top: 4 })
+          }
+          .alignItems(HorizontalAlign.Start).layoutWeight(1)
+          if (this.selectedPlatform === 'android') {
+            Image($r('app.media.ic_public_ok')).width(20).height(20).fillColor($r('app.color.selected'))
+          }
+        }
+        .width('100%').padding(16).backgroundColor($r('app.color.card_background'))
+        .borderRadius(12)
+        .onClick(() => { this.selectedPlatform = 'android'; this.shareStep = 1 })
+      }
+      .width('100%').padding({ left: 20, right: 20 })
+      Text('链接包含账号凭据，请仅分享给可信的人').fontSize(12)
+        .fontColor($r('app.color.secondary_text')).margin({ top: 20, bottom: 24 }).padding({ left: 20, right: 20 })
+    }
+    .width('100%').height('100%')
     .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
     .borderRadius({ topLeft: 20, topRight: 20 })
   }
 
   private getShareUrl(): string {
-    return `http://cdn.aquamarine5.fun/?phone=${this.userData.phone}&pwd=${encodeURIComponent(this.userData.pwd)}&name=${encodeURIComponent(this.userName)}`
+    return ShareUrl.build(this.selectedPlatform, this.userData.phone, this.userData.pwd, this.userName)
   }
 
   private async doShare(ShareUri: string, ShareStr: string) {
@@ -179,7 +243,7 @@ export struct OtherUserItem {
       .onTouch((event: TouchEvent) => {
         this.iconPressed = event.type === TouchType.Down ? 'share' : ''
       })
-      .onClick(() => { this.shareDialogVisible = true })
+      .onClick(() => { this.shareStep = 2; this.shareDialogVisible = true })
 
       Column() {
         Image($r('app.media.ic_public_delete')) .draggable(false)
@@ -208,7 +272,8 @@ export struct OtherUserItem {
     })
     .bindSheet($$this.shareDialogVisible, this.QRShareSheetContent, {
       height: 'auto', detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-      backgroundColor: $r('sys.color.ohos_id_color_sub_background')
+      backgroundColor: $r('sys.color.ohos_id_color_sub_background'),
+      onDisappear: () => { this.shareStep = 0 }
     })
   }
 }

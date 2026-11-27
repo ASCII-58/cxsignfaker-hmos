@@ -236,9 +236,9 @@ export struct loginByURL {
   async handleLogin() {
     this.isLoading = true
     try {
-      const LoginMSG = await loginFunction.LoginByURL(this.LoginURL)
-      promptAction.showToast({ message: LoginMSG })
-      if (LoginMSG === '添加成功') {
+      const LoginResult = await loginFunction.LoginByURL(this.LoginURL)
+      promptAction.showToast({ message: LoginResult.message })
+      if (LoginResult.success) {
         let dbManager = DatabaseManager.getInstance();
         this.otherUserList = await dbManager.getAllUsers()
         this.isShow = !this.isShow

@@ -21,6 +21,8 @@ import { preferences, uniformTypeDescriptor as utd } from '@kit.ArkData';
 import { common, Want } from '@kit.AbilityKit';
 import { SettingsComponent } from '../Component/SettingsComponent';
 import { LocationFavoritesComponent } from '../Component/LocationFavoritesComponent';
+import { idleImportState, ImportSheetInfo } from '../utils/ImportState';
+import ShareUrl, { SharePlatform } from '../utils/ShareUrl';
 
 const TAG = 'IndexPage';
 const DOMAIN = 0x0004;
@@ -130,6 +132,7 @@ struct UserInfoComponent {
   @Prop QRvalue: string
   onLogout: () => void = () => {}
   @State activeSheet: number = -1
+  @State selectedPlatform: SharePlatform = 'harmony'
   @State sheetVisible: boolean = false
   @State iconPressed: number = -1
   @State shareLoading: boolean = false
@@ -173,6 +176,50 @@ struct UserInfoComponent {
   @Builder UnifiedSheet() {
     if (this.activeSheet === 0) {
       SettingsComponent()
+    } else if (this.activeSheet === 2) {
+      Column() {
+        Column().width(36).height(4).borderRadius(2).margin({ top: 10 })
+        Text('分享给谁').fontSize(24).fontWeight(FontWeight.Bold)
+          .width('100%').textAlign(TextAlign.Start).padding({ left: 20, bottom: 20 })
+        Column() {
+          Row() {
+            Column() {
+              Text('鸿蒙用户').fontSize(18).fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.primary_text'))
+              Text('扫码后直接在本应用打开，一键导入').fontSize(13)
+                .fontColor($r('app.color.secondary_text')).margin({ top: 4 })
+            }
+            .alignItems(HorizontalAlign.Start).layoutWeight(1)
+            if (this.selectedPlatform === 'harmony') {
+              Image($r('app.media.ic_public_ok')).width(20).height(20).fillColor($r('app.color.selected'))
+            }
+          }
+          .width('100%').padding(16).backgroundColor($r('app.color.card_background'))
+          .borderRadius(12).margin({ bottom: 12 })
+          .onClick(() => { this.chooseSharePlatform('harmony') })
+
+          Row() {
+            Column() {
+              Text('安卓用户').fontSize(18).fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.primary_text'))
+              Text('扫码后由安卓版 ChaoxingSignFaker 导入').fontSize(13)
+                .fontColor($r('app.color.secondary_text')).margin({ top: 4 })
+            }
+            .alignItems(HorizontalAlign.Start).layoutWeight(1)
+            if (this.selectedPlatform === 'android') {
+              Image($r('app.media.ic_public_ok')).width(20).height(20).fillColor($r('app.color.selected'))
+            }
+          }
+          .width('100%').padding(16).backgroundColor($r('app.color.card_background'))
+          .borderRadius(12)
+          .onClick(() => { this.chooseSharePlatform('android') })
+        }
+        .width('100%').padding({ left: 20, right: 20 })
+        Text('链接包含账号凭据，请仅分享给可信的人').fontSize(12)
+          .fontColor($r('app.color.secondary_text')).margin({ top: 20, bottom: 24 }).padding({ left: 20, right: 20 })
+      }
+      .width('100%').backgroundColor($r('app.color.page_background'))
+      .borderRadius({ topLeft: 20, topRight: 20 })
     } else if (this.activeSheet === 1) {
       Column() {
         // 半屏弹层拖拽指示条
@@ -181,9 +228,9 @@ struct UserInfoComponent {
           .margin({ top: 10 })
         Text('二维码名片').fontSize(24).fontWeight(FontWeight.Bold)
           .width('100%').textAlign(TextAlign.Start).padding({ left: 20, bottom: 20 })
-        if (this.QRvalue) {
+        if (this.getShareUrl()) {
           Column() {
-            Column() { QRCode(this.QRvalue).width(200).height(200) }
+            Column() { QRCode(this.getShareUrl()).width(200).height(200) }
             .padding(20).backgroundColor($r('app.color.card_background'))
             .borderRadius(16).shadow({ radius: 12, color: '#00000010', offsetY: 4 })
             Text(this.hostName).fontSize(20).fontWeight(FontWeight.Medium)
@@ -196,10 +243,11 @@ struct UserInfoComponent {
             .enabled(!this.shareLoading)
             .onClick(async () => {
               this.shareLoading = true
-              const shareUtils = new ShareUtils(this.context, this.QRvalue)
+              const shareUrl = this.getShareUrl()
+              const shareUtils = new ShareUtils(this.context, shareUrl)
               const ok = await shareUtils.prepare()
               if (ok) {
-                this.doShare(shareUtils.FileUri, this.QRvalue)
+                this.doShare(shareUtils.FileUri, shareUrl)
               } else {
                 promptAction.showToast({ message: '生成分享图片失败' })
               }
@@ -287,7 +335,7 @@ struct UserInfoComponent {
           .buildEffect())
         .onTouch(this.pressTouch(1))
         .onClick(() => {
-          this.activeSheet = 1
+          this.activeSheet = 2
           this.sheetVisible = true
         })
 
@@ -318,10 +366,28 @@ struct UserInfoComponent {
       // 设置内容长且可滚动：固定 90% 高度（activeSheet 在打开前已就位，选项按内容分支生效）；
       // 二维码名片内容短，保持自适应高度档位
       height: this.activeSheet === 0 ? '90%' : 'auto',
+      onDisappear: () => {
+        if (this.activeSheet === 2) {
+          this.activeSheet = 1
+        }
+      },
       detents: this.activeSheet === 0 ? undefined : [SheetSize.MEDIUM, SheetSize.LARGE],
       // 内容组件自身背景透明，表面色统一由 sheet 提供（延伸进小白条避让区，双色会形成断层）
       backgroundColor: $r('app.color.page_background')
     })
+  }
+
+  private chooseSharePlatform(platform: SharePlatform): void {
+    this.selectedPlatform = platform
+    this.activeSheet = 1
+  }
+
+  private getShareUrl(): string {
+    const match = /[?&]pwd=([^&]*)/.exec(this.QRvalue)
+    const pwd = match ? decodeURIComponent(match[1]) : ''
+    const nameMatch = /[?&]name=([^&]*)/.exec(this.QRvalue)
+    const name = nameMatch ? decodeURIComponent(nameMatch[1]) : String(this.hostName)
+    return ShareUrl.build(this.selectedPlatform, String(this.hostPhone), pwd, name)
   }
 
   private async doShare(ShareUri: string, ShareStr: string) {
@@ -365,7 +431,7 @@ export default struct HomePage {
   @StorageLink('userQRValue') userQRValue: string = ''
   @StorageLink('cloneSessionCookies') cloneSessionCookies: string = ''
   @StorageLink('cloneSessionName') cloneSessionName: string = ''
-  @StorageLink('importResultMessage') @Watch('onImportResultChanged') importResultMessage: string = ''
+  @StorageLink('importSheetInfo') @Watch('onImportSheetChanged') importSheetInfo: ImportSheetInfo = idleImportState()
   private pageInfos: NavPathStack = new NavPathStack();
   private classListLoading: boolean = false;
   private controller: HdsTabsController = new HdsTabsController();
@@ -621,7 +687,7 @@ export default struct HomePage {
       this.userHostName = HostUser.uname
       this.userHostPhone = hostUser.phone
       this.userUrl = HostUser.pic
-      this.userQRValue = `http://cdn.aquamarine5.fun/?phone=${hostUser.phone}&pwd=${encodeURIComponent(hostUser.pwd)}&name=${encodeURIComponent(HostUser.uname)}`
+      this.userQRValue = ShareUrl.build('harmony', hostUser.phone, hostUser.pwd, HostUser.uname)
     } catch (e) { hilog.error(DOMAIN, TAG, `Error in initPageData: ${e.message}`); }
     await this.loadInstallInfo();
   }
@@ -923,8 +989,8 @@ export default struct HomePage {
     return await DatabaseManager.getInstance().getUserByPosition(1, true) as UserDataAndId
   }
 
-  onImportResultChanged(): void {
-    if (this.importResultMessage) {
+  onImportSheetChanged(): void {
+    if (this.importSheetInfo.status === 'success' || this.importSheetInfo.status === 'error') {
       this.refreshImportedUsers()
     }
   }
@@ -941,8 +1007,8 @@ export default struct HomePage {
       if (canIUse("SystemCapability.Multimedia.Scan.ScanBarcode")) {
         scanBarcode.startScanForResult(this.getUIContext().getHostContext(), options)
           .then(async (r: scanBarcode.ScanResult) => {
-            let msg = await loginFunction.LoginByURL(r.originalValue)
-            promptAction.showToast({ message: msg })
+            let result = await loginFunction.LoginByURL(r.originalValue)
+            promptAction.showToast({ message: result.message })
             this.otherUserList = await DatabaseManager.getInstance().getAllUsers()
           }).catch((e: BusinessError) => { hilog.error(0x0001, 'Scan', `${e.code}`); });
       }
