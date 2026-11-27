@@ -729,11 +729,31 @@ export default struct HomePage {
     }, () => { this.pageInfos.pushPath({ name: 'SearchCoursePage' }, false); })
   }
 
+  // 自定义 builder 顶掉 Refresh 顶部（y=0，被悬浮标题栏盖住）的默认转圈；高度给 1vp
+  // 非零，零高度 builder 会被当成未设置而回退到默认转圈。自绘转圈用 overlay 固定落到
+  // 标题栏下方红框区，显隐由 isClassListRefreshing 控制（触发刷新期间为真）。
+  // 勿在 builder 内堆顶部 spacer：pull 只展开顶部高度，spacer 下的转圈永远不会露出
+  @Builder
+  emptyRefreshIndicator() {
+    Column().height(1)
+  }
+
+  @Builder
+  refreshSpinner() {
+    Column() {
+      LoadingProgress().width(28).height(28).color($r('app.color.primary_text'))
+    }
+    .width('100%').height(48)
+    .justifyContent(FlexAlign.Center)
+    .opacity(this.isClassListRefreshing ? 1 : 0)
+    .animation({ duration: 180, curve: Curve.EaseInOut })
+  }
+
   // 课程/用户中心两个 TabContent：悬浮页签与退化分支共用，保证内容只有一份
   @Builder
   HdsTabContents() {
     TabContent() {
-      Refresh({ refreshing: $$this.isClassListRefreshing }) {
+      Refresh({ refreshing: $$this.isClassListRefreshing, builder: this.emptyRefreshIndicator() }) {
         List({ space: 0, scroller: this.listScroller }) {
           // 让位标题栏的空白必须做成列表首项（随内容滚动收起）：List 的 .padding 是固定视口内缩，
           // 内容会被永远裁剪在标题栏底边之下，无法产生示例那种内容穿透标题栏的渐变模糊（模拟器实测）
@@ -759,6 +779,7 @@ export default struct HomePage {
         .width('100%').height('100%').scrollBar(BarState.Off) // 高度占满:课程未加载/数量过少时列表不收缩居中
       }
       .width('100%').height('100%')
+      .overlay(this.refreshSpinner(), { align: Alignment.Top, offset: { y: this.statusBarHeight + 56 + 20 } })
       .onRefreshing(async () => { await this.loadClassList(); }) // 仅下滑刷新：下拉触发课程列表重新拉取
     }
     .height('100%').width('100%')
