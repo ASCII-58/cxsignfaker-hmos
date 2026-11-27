@@ -14,7 +14,8 @@ const TAG = 'LoginService';
 const DOMAIN = 0x0001;
 
 // 常量定义
-const HTTP_TIMEOUT_MS = 60000; // 60秒超时
+const HTTP_TIMEOUT_MS = 60000; // 图片下载等长请求超时
+const LOGIN_TIMEOUT_MS = 8000; // 登录超时：启动后台刷新不能长时间挂起
 const ERROR_MAX_REDIRECTS = 'Number of redirects hit maximum amount';
 const HTTP_SUCCESS_CODE = 200;
 const USER_INFO_CACHE_TTL_MS = 300000; // 5 minutes cache TTL
@@ -93,8 +94,8 @@ export class loginFunction {
           'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
           'X-Requested-With': 'XMLHttpRequest'
         },
-        connectTimeout: HTTP_TIMEOUT_MS,
-        readTimeout: HTTP_TIMEOUT_MS,
+        connectTimeout: LOGIN_TIMEOUT_MS,
+        readTimeout: LOGIN_TIMEOUT_MS,
       });
       // 处理响应
       if (result.responseCode === HTTP_SUCCESS_CODE) {

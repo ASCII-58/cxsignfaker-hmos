@@ -76,8 +76,6 @@ struct UI {
     })
     .onAppear(async () => {
       this.syncImportSheet()
-      await this.checkAppStatus();
-      this.checkUpdate();
       const dbManager = DatabaseManager.getInstance()
       const isHostLogin: boolean = !(await dbManager.isHostUserTableEmpty())
       if (isHostLogin) {
@@ -87,6 +85,8 @@ struct UI {
           name: "LoginPage"
         }, false)
       }
+      this.checkAppStatus();
+      this.checkUpdate();
     })
 
   }

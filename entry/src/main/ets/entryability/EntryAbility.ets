@@ -116,16 +116,7 @@ export default class EntryAbility extends UIAbility {
         this.handleImportUri(pendingImportUri)
       }
 
-      const user = await dbManager.getUserByPosition(1, true)
-      const username = user?.phone
-      const pwd = user?.pwd
-      const loginBody = ChaoxingUtils.getLoginBody(ChaoxingUtils.encryptByAES(username), pwd)
-      const loginResult = await loginFunction.LoginChaoXing(loginBody)
-      if (loginResult.ok && loginResult.cookies) {
-        // Update host user cookies
-        dbManager.updateUser(1, { 'cookies': loginResult.cookies }, true)
-      }
-      // Load main page immediately without waiting for other users to login
+      // Load main page immediately without waiting for any network login
       windowStage.loadContent('pages/initPage', (err) => {
         // 成功时 err 也可能带 code=0（且类型可能是字符串），必须数值归一化后判断
         const loadErrCode = Number(err?.code ?? 0);
@@ -150,9 +141,10 @@ export default class EntryAbility extends UIAbility {
         }
       });
 
-      // Refresh other users' cookies in background (non-blocking);
+      // 主机与副用户 cookie 刷新全部放到后台（非阻塞首屏）；
       // 刷新完成后自动补录新增签到记录到云端排行榜（设置「云端同步」开关控制，默认开启）
-      this.refreshOtherUsersCookiesAsync(dbManager)
+      this.refreshHostCookiesAsync(dbManager)
+        .then(() => this.refreshOtherUsersCookiesAsync(dbManager))
         .then(() => {
           LeaderboardReporter.autoSyncNewRecords(this.context);
         });
@@ -245,6 +237,23 @@ export default class EntryAbility extends UIAbility {
       const timer = setInterval(checkStatus, checkInterval);
       checkStatus(); // 立即检查一次
     });
+  }
+
+  /** 主机 cookie 刷新移到后台，首屏不再等待登录网络请求 */
+  private async refreshHostCookiesAsync(dbManager: DatabaseManager): Promise<void> {
+    try {
+      const user = await dbManager.getUserByPosition(1, true);
+      if (!user) {
+        return;
+      }
+      const loginBody = ChaoxingUtils.getLoginBody(ChaoxingUtils.encryptByAES(user.phone), user.pwd);
+      const loginResult = await loginFunction.LoginChaoXing(loginBody);
+      if (loginResult.ok && loginResult.cookies) {
+        await dbManager.updateUser(1, { cookies: loginResult.cookies }, true);
+      }
+    } catch (error) {
+      hilog.error(DOMAIN, TAG, 'Refresh host cookies failed: %{public}s', (error as Error).message);
+    }
   }
 
   /**
