@@ -1,4 +1,4 @@
-import { curves, promptAction } from '@kit.ArkUI';
+import { curves, promptAction, SegmentButton, SegmentButtonOptions } from '@kit.ArkUI';
 import { bundleManager, common, Want, ConfigurationConstant } from '@kit.AbilityKit';
 import { fileIo as fs, picker, fileUri } from '@kit.CoreFileKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
@@ -20,23 +20,15 @@ const MODEL_TEST_IDLE = 0;
 const MODEL_TEST_PASSED = 1;
 const MODEL_TEST_FAILED = 2;
 const COLOR_MODE_LABELS = ['自动', '浅色', '深色'];
-// 沉浸光感材质档位（数值与 SDK 6.1 d.ts 一致，6.0 无 hdsMaterial 模块只能以常量书写）：
-// EXQUISITE=0 强 / GENTLE=1 均衡 / SMOOTH=2 弱；6.1(23) 起对首页底部页签与标题栏生效
+// 沉浸光感材质档位（数值与 SDK 6.1 d.ts 的 hdsMaterial.MaterialLevel 一致）：
+// ADAPTIVE=10 跟随系统 / EXQUISITE=0 强 / GENTLE=1 均衡 / SMOOTH=2 弱
+const HDS_LEVEL_ADAPTIVE = 10;
 const HDS_LEVEL_EXQUISITE = 0;
 const HDS_LEVEL_GENTLE = 1;
 const HDS_LEVEL_SMOOTH = 2;
 const PREF_HDS_LEVEL_KEY = 'hds_material_level';
 
-interface MaterialLevelOption {
-  level: number;
-  label: string;
-}
-
-const HDS_MATERIAL_LEVEL_OPTIONS: MaterialLevelOption[] = [
-  { level: HDS_LEVEL_EXQUISITE, label: '强' },
-  { level: HDS_LEVEL_GENTLE, label: '均衡' },
-  { level: HDS_LEVEL_SMOOTH, label: '弱' }
-];
+const HDS_LEVEL_LABELS = ['跟随系统', '强', '均衡', '弱'];
 // 通用按压 Q 弹的按键标识(外观三档标签用 0/1/2，其余按钮用以下常量)
 const KEY_CLEAR_CACHE = 11;
 const KEY_EXPORT_DB = 12;
@@ -60,13 +52,6 @@ interface ChangelogRelease {
 interface ChangelogFile {
   releases: ChangelogRelease[];
 }
-// 华为官方图标库(HarmonyOS Symbol)：自动=半圆、浅色=太阳、深色=月亮
-const COLOR_MODE_SYMBOLS: Resource[] = [
-  $r('sys.symbol.circle_lefthalf_inset_filled'),
-  $r('sys.symbol.sun_max'),
-  $r('sys.symbol.moon_fill')
-];
-
 // 更新日志卡片弹窗：版本徽标 + 分区条目列表 + 底部主按钮，内容超长时滚动
 @CustomDialog
 struct ChangelogDialog {
@@ -209,11 +194,25 @@ struct LbDisplayNameDialog {
 export struct SettingsComponent {
   @State version: string = '';
   @State colorModeIndex: number = 0;
-  @State thumbX: number = 0;
-  @State trackWidth: number = 0;
-  @State isDragging: boolean = false; // 横向拖动进行中：滑块关闭跟手动画，1:1 跟随手指
-  private dragStartThumbX: number = 0; // Pan 起手时的滑块位置，onActionUpdate 以此累加偏移
-  private sliderTouchMoved: boolean = false; // 按下后是否出现过移动：区分原地点击与转成滚动
+  // SegmentButton 的选中项（@Link 双向绑定），与持久化的 colorModeIndex / hdsMaterialLevel 同步
+  @State colorModeSelected: number[] = [0];
+  @State hdsLevelSelected: number[] = [2]; // 默认均衡
+  // 显式绑定主题色：系统默认的选中态在深色下是白底白字，必须让文字/背景随 app 主题一起反转
+  @State themeSegmentOptions: SegmentButtonOptions = SegmentButtonOptions.tab({
+    buttons: [{ text: COLOR_MODE_LABELS[0] }, { text: COLOR_MODE_LABELS[1] }, { text: COLOR_MODE_LABELS[2] }],
+    fontColor: $r('app.color.secondary_text'),
+    selectedFontColor: $r('app.color.primary_text'),
+    selectedBackgroundColor: $r('app.color.card_background')
+  });
+  @State hdsSegmentOptions: SegmentButtonOptions = SegmentButtonOptions.tab({
+    buttons: [
+      { text: HDS_LEVEL_LABELS[0] }, { text: HDS_LEVEL_LABELS[1] },
+      { text: HDS_LEVEL_LABELS[2] }, { text: HDS_LEVEL_LABELS[3] }
+    ],
+    fontColor: $r('app.color.secondary_text'),
+    selectedFontColor: $r('app.color.primary_text'),
+    selectedBackgroundColor: $r('app.color.card_background')
+  });
   // 通用按压 Q 弹：当前按下的按钮标识，-1 表示无；按压态保持至抬手或移出按钮区域
   @State pressedKey: number = -1;
   // 各按压目标的尺寸缓存 key->[宽,高]：触控按下后 Move/Up 持续派发给该组件，
@@ -238,7 +237,6 @@ export struct SettingsComponent {
   async aboutToAppear() {
     this.getVersion();
     await this.loadColorMode();
-    this.syncThumb();
     await this.loadHdsMaterialLevel();
     await this.loadCloudSync();
     await this.loadLeaderboardPrefs();
@@ -301,13 +299,7 @@ export struct SettingsComponent {
     } catch (e) {
       this.colorModeIndex = 0;
     }
-  }
-
-  /** 滑块位置与当前档位同步：偏好是异步读回的，首帧可能已用默认值 0 布局 */
-  private syncThumb() {
-    if (this.trackWidth > 0) {
-      this.thumbX = this.colorModeIndex * this.getSegWidth();
-    }
+    this.colorModeSelected = [this.colorModeIndex];
   }
 
   async loadHdsMaterialLevel() {
@@ -317,8 +309,25 @@ export struct SettingsComponent {
     } catch (e) {
       this.hdsMaterialLevel = HDS_LEVEL_GENTLE;
     }
+    this.hdsLevelSelected = [this.levelToIndex(this.hdsMaterialLevel)];
     // 同步到全局：首页页签/标题栏材质实时跟随（@StorageLink 消费同名 key）
     AppStorage.setOrCreate('hdsMaterialLevel', this.hdsMaterialLevel);
+  }
+
+  /** 档位值 → SegmentButton 下标：跟随系统/强/均衡/弱 = 10/0/1/2 → 0/1/2/3 */
+  private levelToIndex(level: number): number {
+    if (level === HDS_LEVEL_ADAPTIVE) {
+      return 0;
+    }
+    return level - HDS_LEVEL_EXQUISITE + 1;
+  }
+
+  /** SegmentButton 下标 → 档位值：0/1/2/3 → 10/0/1/2 */
+  private indexToLevel(index: number): number {
+    if (index === 0) {
+      return HDS_LEVEL_ADAPTIVE;
+    }
+    return index - 1 + HDS_LEVEL_EXQUISITE;
   }
 
   async setHdsMaterialLevel(level: number) {
@@ -395,6 +404,7 @@ export struct SettingsComponent {
 
   async setColorMode(index: number) {
     this.colorModeIndex = index;
+    this.colorModeSelected = [index];
     try {
       let pref = await preferences.getPreferences(this.context, 'settings');
       await pref.put(PREF_COLOR_MODE_KEY, index);
@@ -680,49 +690,6 @@ export struct SettingsComponent {
       .fillColor($r('app.color.icon'))
   }
 
-  private getSegWidth(): number {
-    return this.trackWidth / 3;
-  }
-
-  /** 拖动中滑块的横向范围：0 ~ 末档起点 */
-  private clampThumbX(x: number): number {
-    return Math.min(Math.max(x, 0), this.getSegWidth() * 2);
-  }
-
-  /** 由滑块当前位置换算档位（四舍五入到最近档） */
-  private indexFromThumb(): number {
-    return Math.min(2, Math.max(0, Math.round(this.thumbX / this.getSegWidth())));
-  }
-
-  /** 悬浮页签式交互：按下滑块即弹至手指处（滑块中心对准手指），后续拖动从该位置继续；
-   *  原地点击交给文字 onClick 提交；起手后转成列表滚动等未构成点击的，滑块弹回生效档位 */
-  private onSliderTouch(event: TouchEvent) {
-    const segW = this.getSegWidth();
-    if (segW <= 0) {
-      return;
-    }
-    if (event.type === TouchType.Down) {
-      this.sliderTouchMoved = false;
-      this.thumbX = this.clampThumbX(event.touches[0].x - segW / 2);
-    } else if (event.type === TouchType.Move) {
-      this.sliderTouchMoved = true;
-    } else if ((event.type === TouchType.Up || event.type === TouchType.Cancel) && !this.isDragging) {
-      if (this.sliderTouchMoved) {
-        this.syncThumb();
-      }
-    }
-  }
-
-  /** 点选提交：滑块直接落位，必要时应用颜色模式 */
-  private commitIndex(index: number) {
-    if (index === this.colorModeIndex) {
-      this.syncThumb();
-      return;
-    }
-    this.setColorMode(index);
-    this.syncThumb();
-  }
-
   /** 采集按压目标自身尺寸，供"移出按钮区域"命中检测 */
   private pressAreaHandler(key: number): (_old: Area, area: Area) => void {
     return (_old: Area, area: Area) => {
@@ -752,24 +719,6 @@ export struct SettingsComponent {
     };
   }
 
-  /** 模式图标(官方 Symbol)：切换时非选中图标旋转±90°并缩放淡出，选中图标从对应方向旋入 */
-  @Builder
-  ThemeModeIcon(idx: number) {
-    SymbolGlyph(COLOR_MODE_SYMBOLS[idx])
-      .fontSize(24)
-      .fontColor([$r('app.color.selected')])
-      .opacity(this.colorModeIndex === idx ? 1 : 0)
-      .scale({
-        x: this.colorModeIndex === idx ? 1 : 0.4,
-        y: this.colorModeIndex === idx ? 1 : 0.4
-      })
-      .rotate({
-        z: 1,
-        angle: this.colorModeIndex === idx ? 0 : (idx < this.colorModeIndex ? -90 : 90)
-      })
-      .animation({ curve: curves.springMotion(0.3, 0.75) })
-  }
-
   build() {
     Column() {
       // 半屏弹层拖拽指示条
@@ -784,119 +733,46 @@ export struct SettingsComponent {
         .padding({ left: 20, top: 12, bottom: 16 })
 
       List({ space: 16 }) {
-        // 外观：模式图标 + 三段滑块(点选切换 自动/浅色/深色)
+        // 外观：官方分段按钮切换 自动/浅色/深色
         ListItem() {
           Column() {
             this.SectionHeader('外观')
-            Row() {
-              Stack() {
-                Row()
-                  .width(46).height(46)
-                  .borderRadius(23)
-                  .backgroundColor($r('app.color.glass_track_fill'))
-                  .border({ width: 0.8, color: $r('app.color.glass_border') })
-                  .shadow({ radius: 8, color: $r('app.color.glass_shadow'), offsetY: 2 })
-                this.ThemeModeIcon(0)
-                this.ThemeModeIcon(1)
-                this.ThemeModeIcon(2)
-              }
-
-              Stack({ alignContent: Alignment.Start }) {
-                // 滑轨：胶囊形底
-                Row()
-                  .width('100%').height(40)
-                  .borderRadius(20)
-                  .backgroundColor($r('app.color.glass_track_fill'))
-                  .border({ width: 0.8, color: $r('app.color.glass_border') })
-                // 滑块：选中档位的底色胶囊，落位带 200ms 缓动
-                Row()
-                  .width(this.trackWidth > 0 ? this.getSegWidth() - 6 : 0)
-                  .height(34)
-                  .borderRadius(17)
-                  .backgroundColor($r('app.color.glass_thumb_fill'))
-                  .border({ width: 0.8, color: $r('app.color.glass_border') })
-                  .margin({ left: 3 })
-                  .translate({ x: this.thumbX })
-                  .animation({ duration: this.isDragging ? 0 : 200, curve: Curve.EaseOut })
-                Row() {
-                  ForEach([0, 1, 2], (idx: number) => {
-                    Text(COLOR_MODE_LABELS[idx])
-                      .fontSize(14)
-                      .fontWeight(this.colorModeIndex === idx ? FontWeight.Medium : FontWeight.Normal)
-                      .fontColor(this.colorModeIndex === idx
-                        ? $r('app.color.selected') : $r('app.color.secondary_text'))
-                      .textAlign(TextAlign.Center)
-                      .layoutWeight(1)
-                      .height('100%')
-                      .onClick(() => {
-                        this.commitIndex(idx);
-                      })
-                  }, (idx: number) => idx.toString())
-                }
-                .width('100%').height(40)
-              }
-              .layoutWeight(1)
-              .margin({ left: 12 })
-              .onAreaChange((_oldArea: Area, newArea: Area) => {
-                this.trackWidth = newArea.width as number;
-                this.syncThumb();
+            Column() {
+              SegmentButton({
+                options: this.themeSegmentOptions,
+                selectedIndexes: $colorModeSelected,
+                onItemClicked: (index: number) => { this.setColorMode(index); }
               })
-              .onTouch((event: TouchEvent) => this.onSliderTouch(event))
-              .gesture(
-                // 横向 Pan 与 List 纵向滚动按轴向竞争：横向拖动独占触控，纵向漂移由列表滚动；
-                // 起手位移 < distance 的点按不会触发 Pan，文字 onClick 点选不受影响
-                PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 5 })
-                  .onActionStart(() => {
-                    this.isDragging = true;
-                    this.dragStartThumbX = this.thumbX;
-                  })
-                  .onActionUpdate((event: GestureEvent) => {
-                    this.thumbX = this.clampThumbX(this.dragStartThumbX + event.offsetX);
-                  })
-                  .onActionEnd(() => {
-                    this.isDragging = false;
-                    this.commitIndex(this.indexFromThumb());
-                  })
-                  .onActionCancel(() => {
-                    this.isDragging = false;
-                    this.commitIndex(this.indexFromThumb());
-                  })
-              )
+              .width('100%')
             }
             .width('100%')
-            .alignItems(VerticalAlign.Center)
             .padding({ left: 12, right: 12, top: 10, bottom: 10 })
             .backgroundColor($r('app.color.card_background'))
             .borderRadius(16)
 
             if (this.supportFloatingBar) {
-              // 沉浸光感（官方 Spatialization 示例同款）：档位经 AppStorage 实时下发到首页页签与标题栏
+              // 沉浸光感：官方分段按钮，档位经 AppStorage 实时下发到首页页签与标题栏
               Column() {
-                Row() {
-                  this.SettingTexts('沉浸光感', '页签与标题栏的光感材质强弱')
-                  Row({ space: 6 }) {
-                    ForEach(HDS_MATERIAL_LEVEL_OPTIONS, (item: MaterialLevelOption) => {
-                      Text(item.label)
-                        .fontSize(13)
-                        .fontColor(this.hdsMaterialLevel === item.level
-                          ? $r('app.color.text_on_primary') : $r('app.color.secondary_text'))
-                        .backgroundColor(this.hdsMaterialLevel === item.level
-                          ? $r('app.color.selected') : $r('app.color.text_field_bg'))
-                        .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                        .borderRadius(15)
-                        .animation({ duration: 150, curve: Curve.EaseOut })
-                        .onClick(() => {
-                          this.setHdsMaterialLevel(item.level);
-                        })
-                    }, (item: MaterialLevelOption) => item.level.toString())
+                Text('沉浸光感')
+                  .fontSize(16).fontColor($r('app.color.primary_text'))
+                  .width('100%')
+                Text('页签与标题栏的光感材质强弱')
+                  .fontSize(12).fontColor($r('app.color.secondary_text'))
+                  .width('100%').margin({ top: 2 })
+                SegmentButton({
+                  options: this.hdsSegmentOptions,
+                  selectedIndexes: $hdsLevelSelected,
+                  onItemClicked: (index: number) => {
+                    this.setHdsMaterialLevel(this.indexToLevel(index));
                   }
-                }
-                .width('100%')
-                .padding({ left: 16, right: 16, top: 13, bottom: 13 })
+                })
+                .width('100%').margin({ top: 12 })
               }
-              .width('100%').margin({ top: 12 })
+              .width('100%')
+              .padding({ left: 12, right: 12, top: 13, bottom: 13 })
               .backgroundColor($r('app.color.card_background'))
               .borderRadius(16)
+              .margin({ top: 12 })
             }
           }
         }
