@@ -752,6 +752,11 @@ export default struct HomePage {
             .combine(TransitionEffect.translate({ y: 16 }))
             .animation({ duration: 300, curve: Curve.EaseOut, delay: Math.min(index, 8) * 40 }))
         }, (classInfo: ClassInfo) => classInfo.id)
+        // 列表尾部留白 = 手势条 + 页签栏高度：与顶部空 ListItem 对称的「滚动内边距」。
+        // 页签保持叠在内容上（模糊不丢），滚到底时末项被这段空白顶到胶囊上方，不再被遮
+        ListItem() {
+          Column().height(this.naviIndicatorHeight + 56)
+        }.width('100%')
       }
       .divider({ strokeWidth: 0.5, color: $r('sys.color.comp_divider'), startMargin: 72, endMargin: 16 })
       .width('100%').height('100%').scrollBar(BarState.Off) // 高度占满:课程未加载/数量过少时列表不收缩居中
