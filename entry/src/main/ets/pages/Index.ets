@@ -592,7 +592,7 @@ export default struct HomePage {
           // 等级随设置「沉浸光感」切换（默认 GENTLE），与标题栏联动；barBottomMargin 取实测手势条高度，
           // 胶囊落在手势条区域内而非其上方，无实测值时退回系统级 8vp 内边距（示例同款兜底）；
           // gradientMask 必须显式置透明：默认值自带黑色渐变遮罩，会在胶囊下方糊出一条黑边
-          barWidth: { smallWidth: 280, mediumWidth: 400, largeWidth: 560 },
+          barWidth: { smallWidth: 200, mediumWidth: 240, largeWidth: 280 },
           barBottomMargin: this.naviIndicatorHeight > 0 ? this.naviIndicatorHeight : $r('sys.float.padding_level8'),
           gradientMask: { maskColor: Color.Transparent },
           adaptToHandedness: true,
