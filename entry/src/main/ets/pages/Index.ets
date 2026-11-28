@@ -419,7 +419,6 @@ export default struct HomePage {
   @State currentIndex: number = 0;
   @State titleName: string = '首页';
   @State classList: ClassInfo[] | null = null;
-  @State isClassListRefreshing: boolean = false;
   @State otherUserList: UserDataAndId[] = [];
   @State expandedSection: number = -1;
   @State loginSheetVisible: boolean = false;
@@ -729,58 +728,33 @@ export default struct HomePage {
     }, () => { this.pageInfos.pushPath({ name: 'SearchCoursePage' }, false); })
   }
 
-  // 自定义 builder 顶掉 Refresh 顶部（y=0，被悬浮标题栏盖住）的默认转圈；高度给 1vp
-  // 非零，零高度 builder 会被当成未设置而回退到默认转圈。自绘转圈用 overlay 固定落到
-  // 标题栏下方红框区，显隐由 isClassListRefreshing 控制（触发刷新期间为真）。
-  // 勿在 builder 内堆顶部 spacer：pull 只展开顶部高度，spacer 下的转圈永远不会露出
-  @Builder
-  emptyRefreshIndicator() {
-    Column().height(1)
-  }
-
-  @Builder
-  refreshSpinner() {
-    Column() {
-      LoadingProgress().width(28).height(28).color($r('app.color.primary_text'))
-    }
-    .width('100%').height(48)
-    .justifyContent(FlexAlign.Center)
-    .opacity(this.isClassListRefreshing ? 1 : 0)
-    .animation({ duration: 180, curve: Curve.EaseInOut })
-  }
-
   // 课程/用户中心两个 TabContent：悬浮页签与退化分支共用，保证内容只有一份
   @Builder
   HdsTabContents() {
     TabContent() {
-      Refresh({ refreshing: $$this.isClassListRefreshing, builder: this.emptyRefreshIndicator() }) {
-        List({ space: 0, scroller: this.listScroller }) {
-          // 让位标题栏的空白必须做成列表首项（随内容滚动收起）：List 的 .padding 是固定视口内缩，
-          // 内容会被永远裁剪在标题栏底边之下，无法产生示例那种内容穿透标题栏的渐变模糊（模拟器实测）
+      List({ space: 0, scroller: this.listScroller }) {
+        // 让位标题栏的空白必须做成列表首项（随内容滚动收起）：List 的 .padding 是固定视口内缩，
+        // 内容会被永远裁剪在标题栏底边之下，无法产生示例那种内容穿透标题栏的渐变模糊（模拟器实测）
+        ListItem() {
+          Column().height(this.statusBarHeight + 56)
+        }.width('100%')
+        if (this.cloneSessionCookies !== '') {
           ListItem() {
-            Column().height(this.statusBarHeight + 56)
-          }.width('100%')
-          if (this.cloneSessionCookies !== '') {
-            ListItem() {
-              CloneSessionBanner({ onExit: () => { this.exitCloneSession() } })
-            }.width('100%').padding({ left: 16, right: 16, bottom: 8 })
-          }
-
-          ForEach(this.classList, (classInfo: ClassInfo, index: number) => {
-            ListItem() { ClassListItem({ classInfo: classInfo }) }.width('100%')
-            .onClick(() => { this.pageInfos.pushPath({ name: 'ActivityListPage', param: classInfo }); })
-            // 延迟封顶：课程很多时避免逐项拖出长动画；勿改回逐项 animateTo 定时器（曾致列表卡顿）
-            .transition(TransitionEffect.OPACITY
-              .combine(TransitionEffect.translate({ y: 16 }))
-              .animation({ duration: 300, curve: Curve.EaseOut, delay: Math.min(index, 8) * 40 }))
-          }, (classInfo: ClassInfo) => classInfo.id)
+            CloneSessionBanner({ onExit: () => { this.exitCloneSession() } })
+          }.width('100%').padding({ left: 16, right: 16, bottom: 8 })
         }
-        .divider({ strokeWidth: 0.5, color: $r('sys.color.comp_divider'), startMargin: 72, endMargin: 16 })
-        .width('100%').height('100%').scrollBar(BarState.Off) // 高度占满:课程未加载/数量过少时列表不收缩居中
+
+        ForEach(this.classList, (classInfo: ClassInfo, index: number) => {
+          ListItem() { ClassListItem({ classInfo: classInfo }) }.width('100%')
+          .onClick(() => { this.pageInfos.pushPath({ name: 'ActivityListPage', param: classInfo }); })
+          // 延迟封顶：课程很多时避免逐项拖出长动画；勿改回逐项 animateTo 定时器（曾致列表卡顿）
+          .transition(TransitionEffect.OPACITY
+            .combine(TransitionEffect.translate({ y: 16 }))
+            .animation({ duration: 300, curve: Curve.EaseOut, delay: Math.min(index, 8) * 40 }))
+        }, (classInfo: ClassInfo) => classInfo.id)
       }
-      .width('100%').height('100%')
-      .overlay(this.refreshSpinner(), { align: Alignment.Top, offset: { y: this.statusBarHeight + 56 + 20 } })
-      .onRefreshing(async () => { await this.loadClassList(); }) // 仅下滑刷新：下拉触发课程列表重新拉取
+      .divider({ strokeWidth: 0.5, color: $r('sys.color.comp_divider'), startMargin: 72, endMargin: 16 })
+      .width('100%').height('100%').scrollBar(BarState.Off) // 高度占满:课程未加载/数量过少时列表不收缩居中
     }
     .height('100%').width('100%')
     .tabBar(this.TabBarItem(0, $r('app.string.class_list'), $r('sys.symbol.book')))
@@ -917,12 +891,8 @@ export default struct HomePage {
     });
   }
 
-  /**
-   * 拉取课程列表(首载与下拉刷新共用)；下拉刷新失败时给出提示并保留原列表
-   */
   private async loadClassList(): Promise<void> {
     if (this.classListLoading) {
-      this.isClassListRefreshing = false // 已有拉取在进行，直接收起下拉指示器
       return
     }
     this.classListLoading = true
@@ -934,17 +904,14 @@ export default struct HomePage {
       const result = await CourseAndActivity.getClassList(cookies)
       if (result.msg) {
         this.classList = result.classList
-      } else if (this.isClassListRefreshing) {
-        promptAction.showToast({ message: '课程列表刷新失败' })
+      } else {
+        promptAction.showToast({ message: '课程列表加载失败' })
       }
     } catch (e) {
       hilog.error(DOMAIN, TAG, `Failed to load class list: ${(e as Error).message}`)
-      if (this.isClassListRefreshing) {
-        promptAction.showToast({ message: '课程列表刷新失败' })
-      }
+      promptAction.showToast({ message: '课程列表加载失败' })
     } finally {
       this.classListLoading = false
-      this.isClassListRefreshing = false
     }
   }
 
