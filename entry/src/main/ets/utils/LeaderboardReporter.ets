@@ -105,14 +105,26 @@ function dateString(ms: number): string {
  * 详细签到记录始终只留在本地 SignRecord 表，不上传活动 id / 名称 / 真实昵称 / 真实 uid。
  */
 export class LeaderboardReporter {
-  /** 启动时每日一次聚合上报；当天已成功上传则跳过 */
+  // 防重入：冷启动与回前台可能先后触发，同一时刻只跑一轮同步
+  private static syncing: boolean = false;
+
+  /**
+   * 每天第一次打开应用时自动上传（设置「云端同步」开启时）
+   * 按自然日去重：当天成功上传过则跳过；失败不写日期，下次打开重试
+   */
   static async autoSyncNewRecords(context: common.UIAbilityContext): Promise<void> {
+    if (LeaderboardReporter.syncing) {
+      return;
+    }
+    LeaderboardReporter.syncing = true;
     try {
       const outcome = await LeaderboardReporter.syncToCloud(context, false);
       hilog.info(DOMAIN, TAG, 'Auto sync: %{public}d/%{public}d, failed %{public}d, skipped %{public}d',
         outcome.synced, outcome.total, outcome.failed, outcome.skipped);
     } catch (e) {
       hilog.error(DOMAIN, TAG, 'Auto sync failed: %{public}s', (e as Error).message);
+    } finally {
+      LeaderboardReporter.syncing = false;
     }
   }
 

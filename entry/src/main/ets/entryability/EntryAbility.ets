@@ -44,6 +44,16 @@ export default class EntryAbility extends UIAbility {
     if (want.uri?.startsWith(IMPORT_URI_PREFIX)) {
       this.handleImportUri(want.uri);
     }
+    // 回到前台视为一次打开：当天还未成功上传时补传（失败过/跨天时）
+    this.maybeAutoSyncLeaderboard();
+  }
+
+  /** 热启动/回前台的自动上传入口：数据库未就绪时跳过（冷启动链路会触发） */
+  private maybeAutoSyncLeaderboard(): void {
+    if (!this.isDatabaseInitialized) {
+      return;
+    }
+    LeaderboardReporter.autoSyncNewRecords(this.context);
   }
 
   /**
@@ -141,13 +151,12 @@ export default class EntryAbility extends UIAbility {
         }
       });
 
-      // 主机与副用户 cookie 刷新全部放到后台（非阻塞首屏）；
-      // 刷新完成后自动补录新增签到记录到云端排行榜（设置「云端同步」开关控制，默认开启）
+      // 主机 cookie 刷新放到后台（非阻塞首屏）；刷新后即触发当天首次打开的自动上传，
+      // 不再等待副用户刷新。自动上传由设置「云端同步」开关控制（默认开启），
+      // 每天只在成功上传一次，失败时下次打开重试
       this.refreshHostCookiesAsync(dbManager)
-        .then(() => this.refreshOtherUsersCookiesAsync(dbManager))
-        .then(() => {
-          LeaderboardReporter.autoSyncNewRecords(this.context);
-        });
+        .then(() => LeaderboardReporter.autoSyncNewRecords(this.context))
+        .then(() => this.refreshOtherUsersCookiesAsync(dbManager));
 
 
     } catch (error) {
@@ -177,6 +186,8 @@ export default class EntryAbility extends UIAbility {
 
   onForeground(): void {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onForeground');
+    // 从后台切回前台视为一次打开，当天首次成功前允许补传
+    this.maybeAutoSyncLeaderboard();
   }
 
   onBackground(): void {

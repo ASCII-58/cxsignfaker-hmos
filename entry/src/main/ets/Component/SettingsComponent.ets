@@ -12,6 +12,7 @@ import { PREF_CUSTOM_SCAN_ENABLED, SETTINGS_PREF_NAME, PREF_LB_SYNC_ENABLED, PRE
 import { checkForUpdate, getUpdateChannel, openDownloadLink, saveOpenDownloadLink, saveUpdateChannel,
   shouldOpenDownloadLink } from '../utils/updateChecker';
 import { ChaoxingUtils } from '../utils/utils';
+import { LeaderboardReporter } from '../utils/LeaderboardReporter';
 import { UpdateDialog } from './UpdateDialog';
 
 const PREF_COLOR_MODE_KEY = 'app_color_mode';
@@ -388,6 +389,10 @@ export struct SettingsComponent {
       await pref.flush();
     } catch (e) {
       console.error('Failed to save cloud sync switch', e);
+    }
+    // 刚打开开关时当天还没传过就立即补传；传过则由按日去重跳过
+    if (enabled) {
+      LeaderboardReporter.autoSyncNewRecords(this.context);
     }
   }
 
