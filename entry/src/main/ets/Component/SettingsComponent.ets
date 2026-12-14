@@ -9,7 +9,8 @@ import { DatabaseManager } from '../utils/DataBase';
 import { MsCaptchaDetector } from '../utils/detector/MsCaptchaDetector';
 import { PREF_CUSTOM_SCAN_ENABLED, SETTINGS_PREF_NAME, PREF_LB_SYNC_ENABLED, PREF_LB_DISPLAY_NAME,
   PREF_LB_HIDE_SCHOOL } from '../utils/settingsKeys';
-import { checkForUpdate, openDownloadLink, saveOpenDownloadLink, shouldOpenDownloadLink } from '../utils/updateChecker';
+import { checkForUpdate, getUpdateChannel, openDownloadLink, saveOpenDownloadLink, saveUpdateChannel,
+  shouldOpenDownloadLink } from '../utils/updateChecker';
 import { ChaoxingUtils } from '../utils/utils';
 import { UpdateDialog } from './UpdateDialog';
 
@@ -20,6 +21,7 @@ const MODEL_TEST_IDLE = 0;
 const MODEL_TEST_PASSED = 1;
 const MODEL_TEST_FAILED = 2;
 const COLOR_MODE_LABELS = ['自动', '浅色', '深色'];
+const UPDATE_CHANNEL_LABELS = ['正式版', '预览版'];
 // 沉浸光感材质档位（数值与 SDK 6.1 d.ts 的 hdsMaterial.MaterialLevel 一致）：
 // ADAPTIVE=10 跟随系统 / EXQUISITE=0 强 / GENTLE=1 均衡 / SMOOTH=2 弱
 const HDS_LEVEL_ADAPTIVE = 10;
@@ -223,6 +225,15 @@ export struct SettingsComponent {
   @State lbDisplayName: string = '';
   @State lbHideSchool: boolean = false;
   @State updateOpenLink: boolean = false;
+  @State updateChannel: string = 'stable';
+  @State updateChannelSelected: number[] = [0];
+  // 更新渠道切换：正式版取 latest_at，预览版取 uploaded_at，与服务端 channel 参数对齐
+  @State updateChannelSegmentOptions: SegmentButtonOptions = SegmentButtonOptions.tab({
+    buttons: [{ text: UPDATE_CHANNEL_LABELS[0] }, { text: UPDATE_CHANNEL_LABELS[1] }],
+    fontColor: $r('app.color.secondary_text'),
+    selectedFontColor: $r('app.color.primary_text'),
+    selectedBackgroundColor: $r('app.color.card_background')
+  });
   @State isCheckingUpdate: boolean = false;
   // 沉浸光感为 6.1(23) 特性：低版本系统无该材质，设置项随之隐藏
   private readonly supportFloatingBar: boolean = deviceInfo.sdkApiVersion >= 23;
@@ -241,6 +252,8 @@ export struct SettingsComponent {
     await this.loadCloudSync();
     await this.loadLeaderboardPrefs();
     this.updateOpenLink = await shouldOpenDownloadLink(this.context);
+    this.updateChannel = await getUpdateChannel(this.context);
+    this.updateChannelSelected = [this.updateChannel === 'preview' ? 1 : 0];
   }
 
   async getVersion() {
@@ -260,7 +273,7 @@ export struct SettingsComponent {
     }
     this.isCheckingUpdate = true;
     try {
-      const release = await checkForUpdate();
+      const release = await checkForUpdate(this.updateChannel);
       if (release === null) {
         promptAction.showToast({ message: '已是最新版本' });
         return;
@@ -290,6 +303,16 @@ export struct SettingsComponent {
   async saveUpdateOpenLink(open: boolean) {
     this.updateOpenLink = open;
     await saveOpenDownloadLink(this.context, open);
+  }
+
+  async setUpdateChannel(index: number) {
+    const channel = index === 1 ? 'preview' : 'stable';
+    if (channel === this.updateChannel) {
+      return;
+    }
+    this.updateChannel = channel;
+    this.updateChannelSelected = [index];
+    await saveUpdateChannel(this.context, channel);
   }
 
   async loadColorMode() {
@@ -868,6 +891,22 @@ export struct SettingsComponent {
               }
               .width('100%').padding({ left: 16, right: 16, top: 13, bottom: 13 })
               .onClick(() => { this.checkUpdate() })
+
+              this.SettingsDivider()
+
+              Column() {
+                Row() {
+                  this.SettingTexts('更新渠道', '正式版为默认；预览版为测试包，可能不稳定')
+                }
+                .width('100%')
+                SegmentButton({
+                  options: this.updateChannelSegmentOptions,
+                  selectedIndexes: $updateChannelSelected,
+                  onItemClicked: (index: number) => { this.setUpdateChannel(index); }
+                })
+                .width('100%').margin({ top: 10 })
+              }
+              .width('100%').padding({ left: 16, right: 16, top: 13, bottom: 13 })
 
               this.SettingsDivider()
 

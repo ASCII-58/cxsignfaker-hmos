@@ -1,6 +1,6 @@
 import { Http } from './httpClient';
 import { UPDATE_CHECK_API } from './PublicAPI';
-import { PREF_UPDATE_OPEN_LINK, SETTINGS_PREF_NAME } from './settingsKeys';
+import { PREF_UPDATE_CHANNEL, PREF_UPDATE_OPEN_LINK, SETTINGS_PREF_NAME } from './settingsKeys';
 import { preferences } from '@kit.ArkData';
 import { bundleManager, common, Want } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -42,13 +42,14 @@ export async function getAppVersion(): Promise<string> {
 }
 
 /** 启动时检查：无更新返回 null；接口失败静默忽略，不阻塞启动 */
-export async function checkForUpdate(): Promise<LatestRelease | null> {
+export async function checkForUpdate(channel: string): Promise<LatestRelease | null> {
   const current = await getAppVersion();
   if (current === '') {
     return null;
   }
   try {
-    const result = await Http.get(UPDATE_CHECK_API);
+    const url = channel === 'preview' ? `${UPDATE_CHECK_API}?channel=preview` : UPDATE_CHECK_API;
+    const result = await Http.get(url);
     if (result.code !== 200) {
       return null;
     }
@@ -81,6 +82,27 @@ export async function saveOpenDownloadLink(context: common.Context, open: boolea
     await pref.flush();
   } catch (error) {
     console.error('Failed to save update link mode', JSON.stringify(error));
+  }
+}
+
+/** 更新渠道：默认稳定版，与服务端 channel 参数对齐 */
+export async function getUpdateChannel(context: common.Context): Promise<string> {
+  try {
+    const pref = await preferences.getPreferences(context, SETTINGS_PREF_NAME);
+    return await pref.get(PREF_UPDATE_CHANNEL, 'stable') as string;
+  } catch (error) {
+    console.error('Failed to load update channel', JSON.stringify(error));
+    return 'stable';
+  }
+}
+
+export async function saveUpdateChannel(context: common.Context, channel: string): Promise<void> {
+  try {
+    const pref = await preferences.getPreferences(context, SETTINGS_PREF_NAME);
+    await pref.put(PREF_UPDATE_CHANNEL, channel);
+    await pref.flush();
+  } catch (error) {
+    console.error('Failed to save update channel', JSON.stringify(error));
   }
 }
 

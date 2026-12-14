@@ -25,3 +25,5 @@ export const PREF_LB_LAST_UPLOAD_DATE = 'lb_last_upload_date';
 export const PREF_LB_LAST_UPLOAD_MS = 'lb_last_upload_ms';
 /** 更新弹窗：下载按钮改为直接打开链接（默认复制） */
 export const PREF_UPDATE_OPEN_LINK = 'update_open_link';
+/** 更新渠道：stable（默认，正式版）/ preview（预览版） */
+export const PREF_UPDATE_CHANNEL = 'update_channel';

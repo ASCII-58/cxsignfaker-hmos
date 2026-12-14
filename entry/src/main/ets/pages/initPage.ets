@@ -4,7 +4,7 @@ import { bundleManager, common, ConfigurationConstant } from '@kit.AbilityKit';
 import { JSON } from '@kit.ArkTS';
 import { http } from '@kit.NetworkKit';
 import { GITHUB_RUST_API } from '../utils/PublicAPI';
-import { checkForUpdate, openDownloadLink, shouldOpenDownloadLink } from '../utils/updateChecker';
+import { checkForUpdate, getUpdateChannel, openDownloadLink, shouldOpenDownloadLink } from '../utils/updateChecker';
 import { ChaoxingUtils } from '../utils/utils';
 import { UpdateDialog } from '../Component/UpdateDialog';
 import { idleImportState, ImportSheetInfo } from '../utils/ImportState';
@@ -155,11 +155,12 @@ struct UI {
 
   /** 每次启动检查一次更新（不可关闭）：仅在发现新版本时弹窗 */
   async checkUpdate() {
-    const release = await checkForUpdate();
+    const context = getContext(this) as common.UIAbilityContext;
+    const channel = await getUpdateChannel(context);
+    const release = await checkForUpdate(channel);
     if (release === null) {
       return;
     }
-    const context = getContext(this) as common.UIAbilityContext;
     const openLink = await shouldOpenDownloadLink(context);
     this.updateDialog = new CustomDialogController({
       builder: UpdateDialog({
