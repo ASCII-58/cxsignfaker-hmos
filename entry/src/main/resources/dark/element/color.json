@@ -147,6 +147,10 @@
     {
       "name": "medal_bronze",
       "value": "#D69A66"
+    },
+    {
+      "name": "segment_track",
+      "value": "#2B3138"
     }
   ]
 }

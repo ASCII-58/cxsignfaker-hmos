@@ -1,4 +1,4 @@
-import { curves, promptAction, SegmentButton, SegmentButtonOptions } from '@kit.ArkUI';
+import { curves, promptAction } from '@kit.ArkUI';
 import { bundleManager, common, Want, ConfigurationConstant } from '@kit.AbilityKit';
 import { fileIo as fs, picker, fileUri } from '@kit.CoreFileKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
@@ -197,25 +197,16 @@ struct LbDisplayNameDialog {
 export struct SettingsComponent {
   @State version: string = '';
   @State colorModeIndex: number = 0;
-  // SegmentButton 的选中项（@Link 双向绑定），与持久化的 colorModeIndex / hdsMaterialLevel 同步
-  @State colorModeSelected: number[] = [0];
-  @State hdsLevelSelected: number[] = [2]; // 默认均衡
-  // 显式绑定主题色：系统默认的选中态在深色下是白底白字，必须让文字/背景随 app 主题一起反转
-  @State themeSegmentOptions: SegmentButtonOptions = SegmentButtonOptions.tab({
-    buttons: [{ text: COLOR_MODE_LABELS[0] }, { text: COLOR_MODE_LABELS[1] }, { text: COLOR_MODE_LABELS[2] }],
-    fontColor: $r('app.color.secondary_text'),
-    selectedFontColor: $r('app.color.primary_text'),
-    selectedBackgroundColor: $r('app.color.card_background')
-  });
-  @State hdsSegmentOptions: SegmentButtonOptions = SegmentButtonOptions.tab({
-    buttons: [
-      { text: HDS_LEVEL_LABELS[0] }, { text: HDS_LEVEL_LABELS[1] },
-      { text: HDS_LEVEL_LABELS[2] }, { text: HDS_LEVEL_LABELS[3] }
-    ],
-    fontColor: $r('app.color.secondary_text'),
-    selectedFontColor: $r('app.color.primary_text'),
-    selectedBackgroundColor: $r('app.color.card_background')
-  });
+  // 外观模式下标，与持久化的 colorModeIndex / hdsMaterialLevel 同步到下方自绘分段条
+  // 自绘分段条拖动预览下标：松手前选中背板实时跟随手指，-1 表示无拖动（显示已提交下标）
+  @State dragColorIndex: number = -1;
+  @State dragHdsIndex: number = -1;
+  @State dragChannelIndex: number = -1;
+  // 三个分段条的实测宽度（vp），拖动命中计算用；未测到时为 0 直接按点击处理
+  private segWidths: number[] = [0, 0, 0];
+  // Pan 拖动累计：onTouch Down 记录的起点 x（vp）与最新 offsetX；End 时 fingerList 已空，只能用累计值提交
+  private segTouchStartX: number[] = [0, 0, 0];
+  private segPanOffset: number[] = [0, 0, 0];
   // 通用按压 Q 弹：当前按下的按钮标识，-1 表示无；按压态保持至抬手或移出按钮区域
   @State pressedKey: number = -1;
   // 各按压目标的尺寸缓存 key->[宽,高]：触控按下后 Move/Up 持续派发给该组件，
@@ -227,14 +218,8 @@ export struct SettingsComponent {
   @State lbHideSchool: boolean = false;
   @State updateOpenLink: boolean = false;
   @State updateChannel: string = 'stable';
-  @State updateChannelSelected: number[] = [0];
+  @State updateChannelIndex: number = 0;
   // 更新渠道切换：正式版取 latest_at，预览版取 uploaded_at，与服务端 channel 参数对齐
-  @State updateChannelSegmentOptions: SegmentButtonOptions = SegmentButtonOptions.tab({
-    buttons: [{ text: UPDATE_CHANNEL_LABELS[0] }, { text: UPDATE_CHANNEL_LABELS[1] }],
-    fontColor: $r('app.color.secondary_text'),
-    selectedFontColor: $r('app.color.primary_text'),
-    selectedBackgroundColor: $r('app.color.card_background')
-  });
   @State isCheckingUpdate: boolean = false;
   // 沉浸光感为 6.1(23) 特性：低版本系统无该材质，设置项随之隐藏
   private readonly supportFloatingBar: boolean = deviceInfo.sdkApiVersion >= 23;
@@ -254,7 +239,7 @@ export struct SettingsComponent {
     await this.loadLeaderboardPrefs();
     this.updateOpenLink = await shouldOpenDownloadLink(this.context);
     this.updateChannel = await getUpdateChannel(this.context);
-    this.updateChannelSelected = [this.updateChannel === 'preview' ? 1 : 0];
+    this.updateChannelIndex = this.updateChannel === 'preview' ? 1 : 0;
   }
 
   async getVersion() {
@@ -312,33 +297,43 @@ export struct SettingsComponent {
       return;
     }
     this.updateChannel = channel;
-    this.updateChannelSelected = [index];
+    this.updateChannelIndex = index;
     await saveUpdateChannel(this.context, channel);
   }
 
   async loadColorMode() {
     try {
       let pref = await preferences.getPreferences(this.context, 'settings');
-      this.colorModeIndex = await pref.get(PREF_COLOR_MODE_KEY, 0) as number;
+      const saved = await pref.get(PREF_COLOR_MODE_KEY, 0) as number;
+      // 面板打开后用户可能已点选：仅在仍为初始值时回填，避免覆盖刚提交的档位
+      if (this.colorModeIndex === 0) {
+        this.colorModeIndex = saved;
+      }
     } catch (e) {
-      this.colorModeIndex = 0;
+      if (this.colorModeIndex === 0) {
+        this.colorModeIndex = 0;
+      }
     }
-    this.colorModeSelected = [this.colorModeIndex];
   }
 
   async loadHdsMaterialLevel() {
     try {
       let pref = await preferences.getPreferences(this.context, 'settings');
-      this.hdsMaterialLevel = await pref.get(PREF_HDS_LEVEL_KEY, HDS_LEVEL_GENTLE) as number;
+      const saved = await pref.get(PREF_HDS_LEVEL_KEY, HDS_LEVEL_GENTLE) as number;
+      // 同 loadColorMode：用户已点选时不回填覆盖
+      if (this.hdsMaterialLevel === HDS_LEVEL_GENTLE) {
+        this.hdsMaterialLevel = saved;
+      }
     } catch (e) {
-      this.hdsMaterialLevel = HDS_LEVEL_GENTLE;
+      if (this.hdsMaterialLevel === HDS_LEVEL_GENTLE) {
+        this.hdsMaterialLevel = HDS_LEVEL_GENTLE;
+      }
     }
-    this.hdsLevelSelected = [this.levelToIndex(this.hdsMaterialLevel)];
     // 同步到全局：首页页签/标题栏材质实时跟随（@StorageLink 消费同名 key）
     AppStorage.setOrCreate('hdsMaterialLevel', this.hdsMaterialLevel);
   }
 
-  /** 档位值 → SegmentButton 下标：跟随系统/强/均衡/弱 = 10/0/1/2 → 0/1/2/3 */
+  /** 档位值 → 分段條下标：跟随系统/强/均衡/弱 = 10/0/1/2 → 0/1/2/3 */
   private levelToIndex(level: number): number {
     if (level === HDS_LEVEL_ADAPTIVE) {
       return 0;
@@ -346,12 +341,70 @@ export struct SettingsComponent {
     return level - HDS_LEVEL_EXQUISITE + 1;
   }
 
-  /** SegmentButton 下标 → 档位值：0/1/2/3 → 10/0/1/2 */
+  /** 分段条下标 → 档位值：0/1/2/3 → 10/0/1/2 */
   private indexToLevel(index: number): number {
     if (index === 0) {
       return HDS_LEVEL_ADAPTIVE;
     }
     return index - 1 + HDS_LEVEL_EXQUISITE;
+  }
+  // 自绘分段条：kb 0 外观 / 1 光感 / 2 渠道。选中态直接读本组件 @State，不走 @Builder 传值参数——bindSheet 里传值参数不刷新，背板会停在旧档。拖动：Pan 以 startX+offsetX 累计定位，onTouch Down 记录起点并预览。
+  private segTouchDown(kb: number, counts: number): (event: TouchEvent) => void {
+    return (event: TouchEvent) => {
+      if (event.type !== TouchType.Down) {
+        return;
+      }
+      const width = this.segWidths[kb];
+      const touch = event.touches.length > 0 ? event.touches[0] : event.changedTouches[0];
+      if (width <= 0 || !touch) {
+        return;
+      }
+      this.segTouchStartX[kb] = touch.x;
+      this.segPanOffset[kb] = 0;
+      const idx = Math.max(0, Math.min(counts - 1, Math.floor(touch.x * counts / width)));
+      this.setSegPreview(kb, idx);
+    };
+  }
+  private segWidthHandler(kb: number): (_old: Area, area: Area) => void {
+    return (_old: Area, area: Area) => {
+      this.segWidths[kb] = area.width as number;
+    };
+  }
+  private segCommitted(kb: number): number {
+    if (kb === 0) {
+      return this.colorModeIndex;
+    }
+    if (kb === 1) {
+      return this.levelToIndex(this.hdsMaterialLevel);
+    }
+    return this.updateChannelIndex;
+  }
+  private segPreview(kb: number): number {
+    if (kb === 0) {
+      return this.dragColorIndex;
+    }
+    if (kb === 1) {
+      return this.dragHdsIndex;
+    }
+    return this.dragChannelIndex;
+  }
+  private setSegPreview(kb: number, idx: number): void {
+    if (kb === 0) {
+      this.dragColorIndex = idx;
+    } else if (kb === 1) {
+      this.dragHdsIndex = idx;
+    } else {
+      this.dragChannelIndex = idx;
+    }
+  }
+  private segCommit(kb: number, idx: number): void {
+    if (kb === 0) {
+      this.setColorMode(idx);
+    } else if (kb === 1) {
+      this.setHdsMaterialLevel(this.indexToLevel(idx));
+    } else {
+      this.setUpdateChannel(idx);
+    }
   }
 
   async setHdsMaterialLevel(level: number) {
@@ -432,7 +485,6 @@ export struct SettingsComponent {
 
   async setColorMode(index: number) {
     this.colorModeIndex = index;
-    this.colorModeSelected = [index];
     try {
       let pref = await preferences.getPreferences(this.context, 'settings');
       await pref.put(PREF_COLOR_MODE_KEY, index);
@@ -766,12 +818,61 @@ export struct SettingsComponent {
           Column() {
             this.SectionHeader('外观')
             Column() {
-              SegmentButton({
-                options: this.themeSegmentOptions,
-                selectedIndexes: $colorModeSelected,
-                onItemClicked: (index: number) => { this.setColorMode(index); }
-              })
+              Row() {
+                ForEach(COLOR_MODE_LABELS, (label: string, idx: number) => {
+                  Text(label)
+                    .fontSize(14)
+                    .fontColor((this.segPreview(0) >= 0 ? this.segPreview(0) : this.segCommitted(0)) === idx ? $r('app.color.primary_text') : $r('app.color.secondary_text'))
+                    .textAlign(TextAlign.Center)
+                    .layoutWeight(1)
+                    .height(36)
+                    .backgroundColor((this.segPreview(0) >= 0 ? this.segPreview(0) : this.segCommitted(0)) === idx ? $r('app.color.card_background') : Color.Transparent)
+                    .borderRadius(18)
+                    .onClick(() => { this.segCommit(0, idx); })
+                }, (label: string) => label)
+              }
               .width('100%')
+              .height(40)
+              .padding({ left: 3, right: 3, top: 2, bottom: 2 })
+              .backgroundColor($r('app.color.segment_track'))
+              .borderRadius(20)
+              .onAreaChange(this.segWidthHandler(0))
+              .onTouch(this.segTouchDown(0, COLOR_MODE_LABELS.length))
+              .gesture(PanGesture({ direction: PanDirection.Horizontal })
+                .onActionStart((event: GestureEvent) => {
+                  const width = this.segWidths[0];
+                  if (width <= 0) {
+                    return;
+                  }
+                  if (this.segTouchStartX[0] === 0 && event.fingerList.length > 0) {
+                    this.segTouchStartX[0] = event.fingerList[0].localX;
+                  }
+                  this.segPanOffset[0] = 0;
+                  const idx = Math.max(0, Math.min(COLOR_MODE_LABELS.length - 1, Math.floor(this.segTouchStartX[0] * COLOR_MODE_LABELS.length / width)));
+                  this.setSegPreview(0, idx);
+                })
+                .onActionUpdate((event: GestureEvent) => {
+                  const width = this.segWidths[0];
+                  if (width <= 0) {
+                    return;
+                  }
+                  this.segPanOffset[0] = event.offsetX;
+                  const idx = Math.max(0, Math.min(COLOR_MODE_LABELS.length - 1, Math.floor((this.segTouchStartX[0] + event.offsetX) * COLOR_MODE_LABELS.length / width)));
+                  this.setSegPreview(0, idx);
+                })
+                .onActionEnd((event: GestureEvent) => {
+                  const width = this.segWidths[0];
+                  const offsetX = Math.abs(event.offsetX) > 0.01 ? event.offsetX : this.segPanOffset[0];
+                  this.setSegPreview(0, -1);
+                  if (width <= 0) {
+                    return;
+                  }
+                  const idx = Math.max(0, Math.min(COLOR_MODE_LABELS.length - 1, Math.floor((this.segTouchStartX[0] + offsetX) * COLOR_MODE_LABELS.length / width)));
+                  if (idx !== this.segCommitted(0)) {
+                    this.segCommit(0, idx);
+                  }
+                })
+                .onActionCancel(() => { this.setSegPreview(0, -1); }))
             }
             .width('100%')
             .padding({ left: 12, right: 12, top: 10, bottom: 10 })
@@ -787,14 +888,62 @@ export struct SettingsComponent {
                 Text('页签与标题栏的光感材质强弱')
                   .fontSize(12).fontColor($r('app.color.secondary_text'))
                   .width('100%').margin({ top: 2 })
-                SegmentButton({
-                  options: this.hdsSegmentOptions,
-                  selectedIndexes: $hdsLevelSelected,
-                  onItemClicked: (index: number) => {
-                    this.setHdsMaterialLevel(this.indexToLevel(index));
-                  }
-                })
-                .width('100%').margin({ top: 12 })
+                                Row() {
+                  ForEach(HDS_LEVEL_LABELS, (label: string, idx: number) => {
+                    Text(label)
+                      .fontSize(14)
+                      .fontColor((this.segPreview(1) >= 0 ? this.segPreview(1) : this.segCommitted(1)) === idx ? $r('app.color.primary_text') : $r('app.color.secondary_text'))
+                      .textAlign(TextAlign.Center)
+                      .layoutWeight(1)
+                      .height(36)
+                      .backgroundColor((this.segPreview(1) >= 0 ? this.segPreview(1) : this.segCommitted(1)) === idx ? $r('app.color.card_background') : Color.Transparent)
+                      .borderRadius(18)
+                      .onClick(() => { this.segCommit(1, idx); })
+                  }, (label: string) => label)
+                }
+                .width('100%')
+                .height(40)
+                .padding({ left: 3, right: 3, top: 2, bottom: 2 })
+                .backgroundColor($r('app.color.segment_track'))
+                .borderRadius(20)
+                .onAreaChange(this.segWidthHandler(1))
+                .onTouch(this.segTouchDown(1, HDS_LEVEL_LABELS.length))
+                .gesture(PanGesture({ direction: PanDirection.Horizontal })
+                  .onActionStart((event: GestureEvent) => {
+                    const width = this.segWidths[1];
+                    if (width <= 0) {
+                      return;
+                    }
+                    if (this.segTouchStartX[1] === 0 && event.fingerList.length > 0) {
+                      this.segTouchStartX[1] = event.fingerList[0].localX;
+                    }
+                    this.segPanOffset[1] = 0;
+                    const idx = Math.max(0, Math.min(HDS_LEVEL_LABELS.length - 1, Math.floor(this.segTouchStartX[1] * HDS_LEVEL_LABELS.length / width)));
+                    this.setSegPreview(1, idx);
+                  })
+                  .onActionUpdate((event: GestureEvent) => {
+                    const width = this.segWidths[1];
+                    if (width <= 0) {
+                      return;
+                    }
+                    this.segPanOffset[1] = event.offsetX;
+                    const idx = Math.max(0, Math.min(HDS_LEVEL_LABELS.length - 1, Math.floor((this.segTouchStartX[1] + event.offsetX) * HDS_LEVEL_LABELS.length / width)));
+                    this.setSegPreview(1, idx);
+                  })
+                  .onActionEnd((event: GestureEvent) => {
+                    const width = this.segWidths[1];
+                    const offsetX = Math.abs(event.offsetX) > 0.01 ? event.offsetX : this.segPanOffset[1];
+                    this.setSegPreview(1, -1);
+                    if (width <= 0) {
+                      return;
+                    }
+                    const idx = Math.max(0, Math.min(HDS_LEVEL_LABELS.length - 1, Math.floor((this.segTouchStartX[1] + offsetX) * HDS_LEVEL_LABELS.length / width)));
+                    if (idx !== this.segCommitted(1)) {
+                      this.segCommit(1, idx);
+                    }
+                  })
+                  .onActionCancel(() => { this.setSegPreview(1, -1); }))
+                .margin({ top: 12 })
               }
               .width('100%')
               .padding({ left: 12, right: 12, top: 13, bottom: 13 })
@@ -904,12 +1053,62 @@ export struct SettingsComponent {
                   this.SettingTexts('更新渠道', '正式版为默认；预览版为测试包，可能不稳定')
                 }
                 .width('100%')
-                SegmentButton({
-                  options: this.updateChannelSegmentOptions,
-                  selectedIndexes: $updateChannelSelected,
-                  onItemClicked: (index: number) => { this.setUpdateChannel(index); }
-                })
-                .width('100%').margin({ top: 10 })
+                                Row() {
+                  ForEach(UPDATE_CHANNEL_LABELS, (label: string, idx: number) => {
+                    Text(label)
+                      .fontSize(14)
+                      .fontColor((this.segPreview(2) >= 0 ? this.segPreview(2) : this.segCommitted(2)) === idx ? $r('app.color.primary_text') : $r('app.color.secondary_text'))
+                      .textAlign(TextAlign.Center)
+                      .layoutWeight(1)
+                      .height(36)
+                      .backgroundColor((this.segPreview(2) >= 0 ? this.segPreview(2) : this.segCommitted(2)) === idx ? $r('app.color.card_background') : Color.Transparent)
+                      .borderRadius(18)
+                      .onClick(() => { this.segCommit(2, idx); })
+                  }, (label: string) => label)
+                }
+                .width('100%')
+                .height(40)
+                .padding({ left: 3, right: 3, top: 2, bottom: 2 })
+                .backgroundColor($r('app.color.segment_track'))
+                .borderRadius(20)
+                .onAreaChange(this.segWidthHandler(2))
+                .onTouch(this.segTouchDown(2, UPDATE_CHANNEL_LABELS.length))
+                .gesture(PanGesture({ direction: PanDirection.Horizontal })
+                  .onActionStart((event: GestureEvent) => {
+                    const width = this.segWidths[2];
+                    if (width <= 0) {
+                      return;
+                    }
+                    if (this.segTouchStartX[2] === 0 && event.fingerList.length > 0) {
+                      this.segTouchStartX[2] = event.fingerList[0].localX;
+                    }
+                    this.segPanOffset[2] = 0;
+                    const idx = Math.max(0, Math.min(UPDATE_CHANNEL_LABELS.length - 1, Math.floor(this.segTouchStartX[2] * UPDATE_CHANNEL_LABELS.length / width)));
+                    this.setSegPreview(2, idx);
+                  })
+                  .onActionUpdate((event: GestureEvent) => {
+                    const width = this.segWidths[2];
+                    if (width <= 0) {
+                      return;
+                    }
+                    this.segPanOffset[2] = event.offsetX;
+                    const idx = Math.max(0, Math.min(UPDATE_CHANNEL_LABELS.length - 1, Math.floor((this.segTouchStartX[2] + event.offsetX) * UPDATE_CHANNEL_LABELS.length / width)));
+                    this.setSegPreview(2, idx);
+                  })
+                  .onActionEnd((event: GestureEvent) => {
+                    const width = this.segWidths[2];
+                    const offsetX = Math.abs(event.offsetX) > 0.01 ? event.offsetX : this.segPanOffset[2];
+                    this.setSegPreview(2, -1);
+                    if (width <= 0) {
+                      return;
+                    }
+                    const idx = Math.max(0, Math.min(UPDATE_CHANNEL_LABELS.length - 1, Math.floor((this.segTouchStartX[2] + offsetX) * UPDATE_CHANNEL_LABELS.length / width)));
+                    if (idx !== this.segCommitted(2)) {
+                      this.segCommit(2, idx);
+                    }
+                  })
+                  .onActionCancel(() => { this.setSegPreview(2, -1); }))
+                .margin({ top: 10 })
               }
               .width('100%').padding({ left: 16, right: 16, top: 13, bottom: 13 })
 
