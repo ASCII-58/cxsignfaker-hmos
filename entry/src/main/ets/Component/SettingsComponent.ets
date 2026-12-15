@@ -351,7 +351,7 @@ export struct SettingsComponent {
     return index - 1 + HDS_LEVEL_EXQUISITE;
   }
   // 自绘分段条：kb 0 外观 / 1 光感 / 2 渠道。选中态直接读本组件 @State，不走 @Builder 传值参数——bindSheet 里传值参数不刷新，背板会停在旧档。
-  // 滑块几何：Row 左右各 3vp padding，档宽 = (实测宽 - 6) / 档数；滑块绝对定位在 Row 内，left = pos * 档宽（+3 略掉，3vp 在 36 高的条里看不出）。
+  // 滑块几何：Row 左右各 3vp padding，档宽 = (实测宽 - 6) / 档数；滑块绝对定位在 Row 内，left = pos * 档宽。触摸落点按档中心换算：pos = (touch.x - 3) / 档宽 - 0.5；直接用 touch.x / 档宽 会把落点当滑块左沿，手指压档中心时偏右半格。
   private segInnerWidth(kb: number, counts: number): number {
     return (this.segWidths[kb] - 6) / counts;
   }
@@ -413,7 +413,7 @@ export struct SettingsComponent {
     });
     this.segCommit(kb, idx);
   }
-  // Pan 手势三段（onActionStart 只记录滑块起始位置，Update 直接写 segPos 跟手，End 按位置吸附最近档）
+  // Pan 手势三段（Update 按手指绝对坐标定位滑块：落点相对档中心的连续位置，不依赖起始档位——起始值会被已提交档位污染）
   private segPanStart(kb: number): void {
     const width = this.segWidths[kb];
     if (width <= 0) {
@@ -430,7 +430,9 @@ export struct SettingsComponent {
       return;
     }
     this.segPanOffset[kb] = event.offsetX;
-    this.setSegPos(kb, this.segRubberBand(kb, counts, this.segStartPos[kb] + event.offsetX / segW));
+    const touch = event.fingerList.length > 0 ? event.fingerList[0] : null;
+    const raw = touch ? (touch.localX - 3) / segW - 0.5 : this.segStartPos[kb] + event.offsetX / segW;
+    this.setSegPos(kb, this.segRubberBand(kb, counts, raw));
   }
   private segPanEnd(kb: number, counts: number): void {
     const width = this.segWidths[kb];
@@ -454,7 +456,7 @@ export struct SettingsComponent {
       }
       this.segStartPos[kb] = this.segPos(kb);
       this.segPanOffset[kb] = 0;
-      this.setSegPos(kb, this.segRubberBand(kb, counts, touch.x / this.segInnerWidth(kb, counts)));
+      this.setSegPos(kb, this.segRubberBand(kb, counts, (touch.x - 3) / this.segInnerWidth(kb, counts) - 0.5));
     };
   }
   private segWidthHandler(kb: number): (_old: Area, area: Area) => void {
