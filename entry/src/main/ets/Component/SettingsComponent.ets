@@ -493,18 +493,19 @@ export struct SettingsComponent {
       console.error('Failed to save color mode', e);
     }
 
-    const appContext = this.context.getApplicationContext();
-    setTimeout(() => {
-      let mode: ConfigurationConstant.ColorMode;
-      if (index === 0) {
-        mode = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
-      } else if (index === 1) {
-        mode = ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT;
-      } else {
-        mode = ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
-      }
-      appContext.setColorMode(mode);
-    }, 80);
+    let mode: ConfigurationConstant.ColorMode;
+    if (index === 0) {
+      mode = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
+    } else if (index === 1) {
+      mode = ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT;
+    } else {
+      mode = ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    }
+    try {
+      this.context.setColorMode(mode);
+    } catch (e) {
+      console.error('Failed to apply color mode', e);
+    }
   }
 
   async clearCache() {

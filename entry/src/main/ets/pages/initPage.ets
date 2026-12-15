@@ -104,7 +104,7 @@ struct UI {
       } else {
         mode = ConfigurationConstant.ColorMode.COLOR_MODE_DARK
       }
-      context.getApplicationContext().setColorMode(mode)
+      context.setColorMode(mode)
     } catch (e) {
       console.error('Failed to apply color mode', e)
     }

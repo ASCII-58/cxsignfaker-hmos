@@ -23,7 +23,6 @@ export default class EntryAbility extends UIAbility {
   // 5秒超时
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
 
     AppStorage.setOrCreate('importSheetInfo', idleImportState());
