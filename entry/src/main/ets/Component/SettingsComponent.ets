@@ -296,8 +296,10 @@ export struct SettingsComponent {
     if (channel === this.updateChannel) {
       return;
     }
-    this.updateChannel = channel;
-    this.updateChannelIndex = index;
+    animateTo({ duration: 250, curve: Curve.EaseOut }, () => {
+      this.updateChannel = channel;
+      this.updateChannelIndex = index;
+    });
     await saveUpdateChannel(this.context, channel);
   }
 
@@ -411,7 +413,9 @@ export struct SettingsComponent {
     if (level === this.hdsMaterialLevel) {
       return;
     }
-    this.hdsMaterialLevel = level;
+    animateTo({ duration: 250, curve: Curve.EaseOut }, () => {
+      this.hdsMaterialLevel = level;
+    });
     AppStorage.setOrCreate('hdsMaterialLevel', level);
     try {
       let pref = await preferences.getPreferences(this.context, 'settings');
@@ -484,7 +488,9 @@ export struct SettingsComponent {
   }
 
   async setColorMode(index: number) {
-    this.colorModeIndex = index;
+    animateTo({ duration: 250, curve: Curve.EaseOut }, () => {
+      this.colorModeIndex = index;
+    });
     try {
       let pref = await preferences.getPreferences(this.context, 'settings');
       await pref.put(PREF_COLOR_MODE_KEY, index);
@@ -829,6 +835,7 @@ export struct SettingsComponent {
                     .height(36)
                     .backgroundColor((this.segPreview(0) >= 0 ? this.segPreview(0) : this.segCommitted(0)) === idx ? $r('app.color.card_background') : Color.Transparent)
                     .borderRadius(18)
+                    .animation({ duration: 250, curve: Curve.EaseOut })
                     .onClick(() => { this.segCommit(0, idx); })
                 }, (label: string) => label)
               }
@@ -899,6 +906,7 @@ export struct SettingsComponent {
                       .height(36)
                       .backgroundColor((this.segPreview(1) >= 0 ? this.segPreview(1) : this.segCommitted(1)) === idx ? $r('app.color.card_background') : Color.Transparent)
                       .borderRadius(18)
+                      .animation({ duration: 250, curve: Curve.EaseOut })
                       .onClick(() => { this.segCommit(1, idx); })
                   }, (label: string) => label)
                 }
@@ -1064,6 +1072,7 @@ export struct SettingsComponent {
                       .height(36)
                       .backgroundColor((this.segPreview(2) >= 0 ? this.segPreview(2) : this.segCommitted(2)) === idx ? $r('app.color.card_background') : Color.Transparent)
                       .borderRadius(18)
+                      .animation({ duration: 250, curve: Curve.EaseOut })
                       .onClick(() => { this.segCommit(2, idx); })
                   }, (label: string) => label)
                 }
