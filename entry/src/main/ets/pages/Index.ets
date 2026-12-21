@@ -768,7 +768,8 @@ export default struct HomePage {
     })
 
     TabContent() {
-      Column() {
+      Scroll() {
+        Column() {
         UserInfoComponent({
           hostName: this.userHostName,
           hostPhone: this.userHostPhone,
@@ -795,13 +796,24 @@ export default struct HomePage {
             }
             .divider({ strokeWidth: 0.5, color: $r('app.color.input_padding'), startMargin: 72, endMargin: 16 })
             .scrollBar(BarState.Auto)
-            .width('100%').height(240)
-            .position({ x: 0, y: 52 })
+            .edgeEffect(EdgeEffect.Spring)
+            .width('100%').height(Math.min(this.otherUserList.length * 76, 304))
             .backgroundColor($r('app.color.card_background'))
-            .border({ width: 1, color: $r('app.color.input_padding') })
-            .borderRadius(12)
-            .clip(true)
-            .zIndex(10)
+            .transition(TransitionEffect.OPACITY
+              .combine(TransitionEffect.translate({ y: -10 }))
+              .animation({ duration: 400, curve: curves.interpolatingSpring(0, 1, 280, 26) }))
+          } else if (this.expandedSection === 0) {
+            Row() {
+              Image($r('app.media.person_2')).draggable(false)
+                .width(20).height(20)
+                .fillColor($r('app.color.secondary_text'))
+              Text('还没有其他用户，点右上角 + 添加')
+                .fontSize(14).fontColor($r('app.color.secondary_text'))
+                .margin({ left: 8 })
+            }
+            .width('100%').height(56)
+            .padding({ left: 16, right: 16 })
+            .backgroundColor($r('app.color.card_background'))
             .transition(TransitionEffect.OPACITY
               .combine(TransitionEffect.translate({ y: -10 }))
               .animation({ duration: 400, curve: curves.interpolatingSpring(0, 1, 280, 26) }))
@@ -860,13 +872,19 @@ export default struct HomePage {
           .borderRadius(16)
           .padding({ left: 4, right: 4 })
         }
-        // 底部不再留避让垫条：内容一贯到底，末项随滚动沉入悬浮胶囊之下（应用市场同款沉浸）
+        // 底部留白 = 悬浮页签胶囊 + 手势条高度，避免末项被遮挡
+        Column().height(this.naviIndicatorHeight + 72).width('100%')
       }
-      .width('100%').height('100%')
+      .width('100%')
       .bindSheet($$this.loginSheetVisible, this.loginSheetContent, {
         height: 'auto', detents: [SheetSize.MEDIUM, SheetSize.LARGE],
         backgroundColor: $r('app.color.list_item_bg')
       })
+      }
+      .width('100%').height('100%')
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+      .align(Alignment.Top)
     }
     .tabBar(this.TabBarItem(1, $r('app.string.user'), $r('sys.symbol.person')))
   }

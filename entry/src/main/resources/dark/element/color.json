@@ -73,6 +73,10 @@
       "value": "#16253D"
     },
     {
+      "name": "danger_soft_bg",
+      "value": "#3D1D1D"
+    },
+    {
       "name": "unsignable",
       "value": "#F85149"
     },

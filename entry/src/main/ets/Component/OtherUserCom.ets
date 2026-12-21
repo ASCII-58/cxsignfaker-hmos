@@ -198,12 +198,24 @@ export struct OtherUserItem {
 
   build() {
     Row() {
-      Image(this.userImage) .draggable(false)
-        .width(44).height(44)
-        .borderRadius(10)
-        .alt($r('app.media.foreground'))
+      // 头像：加载中/失败时显示姓名首字，避免空白占位
+      Stack() {
+        if (this.userImage !== null) {
+          Image(this.userImage).draggable(false)
+            .width(44).height(44)
+            .objectFit(ImageFit.Cover)
+        } else {
+          Text(this.userName ? this.userName.charAt(0).toUpperCase() : '?')
+            .fontSize(18).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.selected'))
+        }
+      }
+      .width(44).height(44).borderRadius(22)
+      .backgroundColor($r('app.color.accent_soft_bg'))
+      .clip(true)
+
       Column() {
-        Text(this.userName)
+        Text(this.userName || this.userData.phone)
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.primary_text'))
@@ -212,54 +224,79 @@ export struct OtherUserItem {
         Text(this.userData.phone)
           .fontSize(13)
           .fontColor($r('app.color.secondary_text'))
+          .maxLines(1)
+          .margin({ top: 2 })
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      .margin({ left: 12 })
+      .margin({ left: 12, right: 8 })
 
-      Column() {
-        Image($r('app.media.person_2')) .draggable(false)
-          .width(18).height(18)
-          .fillColor($r('app.color.selected'))
-      }
-      .width(32).height(32).borderRadius(16)
-      .justifyContent(FlexAlign.Center)
-      .scale({ x: this.iconPressed === 'clone' ? 0.85 : 1, y: this.iconPressed === 'clone' ? 0.85 : 1 })
-      .animation({ duration: 150, curve: Curve.EaseInOut })
-      .onTouch((event: TouchEvent) => {
-        this.iconPressed = event.type === TouchType.Down ? 'clone' : ''
-      })
-      .onClick(() => { this.showCloneDialog() })
+      Row({ space: 8 }) {
+        // 克隆登录
+        Column() {
+          Image($r('app.media.person_2')).draggable(false)
+            .width(18).height(18)
+            .fillColor($r('app.color.selected'))
+        }
+        .width(36).height(36).borderRadius(18)
+        .backgroundColor($r('app.color.accent_soft_bg'))
+        .justifyContent(FlexAlign.Center)
+        .scale({
+          x: this.iconPressed === 'clone' ? 0.88 : 1,
+          y: this.iconPressed === 'clone' ? 0.88 : 1
+        })
+        .animation({ duration: 150, curve: Curve.EaseInOut })
+        .responseRegion({ x: -3, y: -4, width: 42, height: 44 })
+        .accessibilityText(`克隆登录 ${this.userName || this.userData.phone}`)
+        .onTouch((event: TouchEvent) => {
+          this.iconPressed = event.type === TouchType.Down ? 'clone' : ''
+        })
+        .onClick(() => { this.showCloneDialog() })
 
-      Column() {
-        Image($r('app.media.share')) .draggable(false)
-          .width(18).height(18)
-          .fillColor($r('app.color.icon'))
-      }
-      .width(32).height(32).borderRadius(16)
-      .justifyContent(FlexAlign.Center)
-      .scale({ x: this.iconPressed === 'share' ? 0.85 : 1, y: this.iconPressed === 'share' ? 0.85 : 1 })
-      .animation({ duration: 150, curve: Curve.EaseInOut })
-      .onTouch((event: TouchEvent) => {
-        this.iconPressed = event.type === TouchType.Down ? 'share' : ''
-      })
-      .onClick(() => { this.shareStep = 2; this.shareDialogVisible = true })
+        // 分享名片
+        Column() {
+          Image($r('app.media.share')).draggable(false)
+            .width(18).height(18)
+            .fillColor($r('app.color.secondary_text'))
+        }
+        .width(36).height(36).borderRadius(18)
+        .backgroundColor($r('app.color.list_item_bg'))
+        .justifyContent(FlexAlign.Center)
+        .scale({
+          x: this.iconPressed === 'share' ? 0.88 : 1,
+          y: this.iconPressed === 'share' ? 0.88 : 1
+        })
+        .animation({ duration: 150, curve: Curve.EaseInOut })
+        .responseRegion({ x: -3, y: -4, width: 42, height: 44 })
+        .accessibilityText(`分享 ${this.userName || this.userData.phone} 的名片`)
+        .onTouch((event: TouchEvent) => {
+          this.iconPressed = event.type === TouchType.Down ? 'share' : ''
+        })
+        .onClick(() => { this.shareStep = 2; this.shareDialogVisible = true })
 
-      Column() {
-        Image($r('app.media.ic_public_delete')) .draggable(false)
-          .width(18).height(18)
-          .fillColor($r('app.color.unsignable'))
+        // 删除用户
+        Column() {
+          Image($r('app.media.ic_public_delete')).draggable(false)
+            .width(18).height(18)
+            .fillColor($r('app.color.unsignable'))
+        }
+        .width(36).height(36).borderRadius(18)
+        .backgroundColor($r('app.color.danger_soft_bg'))
+        .justifyContent(FlexAlign.Center)
+        .scale({
+          x: this.iconPressed === 'delete' ? 0.88 : 1,
+          y: this.iconPressed === 'delete' ? 0.88 : 1
+        })
+        .animation({ duration: 150, curve: Curve.EaseInOut })
+        .responseRegion({ x: -3, y: -4, width: 42, height: 44 })
+        .accessibilityText(`删除 ${this.userName || this.userData.phone}`)
+        .onTouch((event: TouchEvent) => {
+          this.iconPressed = event.type === TouchType.Down ? 'delete' : ''
+        })
+        .onClick(() => { this.showDeleteDialog() })
       }
-      .width(32).height(32).borderRadius(16)
-      .justifyContent(FlexAlign.Center)
-      .scale({ x: this.iconPressed === 'delete' ? 0.85 : 1, y: this.iconPressed === 'delete' ? 0.85 : 1 })
-      .animation({ duration: 150, curve: Curve.EaseInOut })
-      .onTouch((event: TouchEvent) => {
-        this.iconPressed = event.type === TouchType.Down ? 'delete' : ''
-      })
-      .onClick(() => { this.showDeleteDialog() })
     }
-    .width('100%').height(68)
+    .width('100%').height(76)
     .backgroundColor($r('app.color.card_background'))
     .padding({ left: 16, right: 16 })
     .onAppear(async () => {
