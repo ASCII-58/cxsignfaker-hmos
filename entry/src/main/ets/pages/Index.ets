@@ -177,98 +177,165 @@ struct UserInfoComponent {
     }
   }
 
+  @Builder SharePlatformPicker() {
+    Column() {
+      Column() {
+        Text('分享给谁').fontSize(22).fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.primary_text'))
+        Text('选择对方的客户端，生成对应的导入二维码').fontSize(13)
+          .fontColor($r('app.color.secondary_text')).margin({ top: 4 })
+      }
+      .width('100%').alignItems(HorizontalAlign.Start)
+      .padding({ left: 20, right: 20, top: 12, bottom: 20 })
+
+      Column() {
+        Row() {
+          Row() {
+            Text('鸿').fontSize(18).fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.selected'))
+          }
+          .width(44).height(44).borderRadius(22)
+          .backgroundColor($r('app.color.accent_soft_bg'))
+          .justifyContent(FlexAlign.Center)
+          Column() {
+            Text('鸿蒙用户').fontSize(16).fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.primary_text'))
+            Text('扫码后在本应用内直接导入').fontSize(13)
+              .fontColor($r('app.color.secondary_text')).margin({ top: 3 })
+          }
+          .alignItems(HorizontalAlign.Start).layoutWeight(1).margin({ left: 12 })
+          Image($r('app.media.arrow_right')).width(16).height(16)
+            .fillColor($r('app.color.secondary_text'))
+        }
+        .width('100%').padding(14)
+        .backgroundColor($r('app.color.card_background'))
+        .borderRadius(14)
+        .border({ width: 1, color: $r('app.color.input_padding') })
+        .margin({ bottom: 10 })
+        .onClick(() => { this.chooseSharePlatform('harmony') })
+
+        Row() {
+          Row() {
+            Text('安').fontSize(18).fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.selected'))
+          }
+          .width(44).height(44).borderRadius(22)
+          .backgroundColor($r('app.color.accent_soft_bg'))
+          .justifyContent(FlexAlign.Center)
+          Column() {
+            Text('安卓用户').fontSize(16).fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.primary_text'))
+            Text('扫码后由安卓版 ChaoxingSignFaker 导入').fontSize(13)
+              .fontColor($r('app.color.secondary_text')).margin({ top: 3 })
+          }
+          .alignItems(HorizontalAlign.Start).layoutWeight(1).margin({ left: 12 })
+          Image($r('app.media.arrow_right')).width(16).height(16)
+            .fillColor($r('app.color.secondary_text'))
+        }
+        .width('100%').padding(14)
+        .backgroundColor($r('app.color.card_background'))
+        .borderRadius(14)
+        .border({ width: 1, color: $r('app.color.input_padding') })
+        .onClick(() => { this.chooseSharePlatform('android') })
+      }
+      .width('100%').padding({ left: 20, right: 20 })
+
+      Text('链接包含账号凭据，请仅分享给可信的人').fontSize(12)
+        .fontColor($r('app.color.secondary_text'))
+        .width('100%').textAlign(TextAlign.Center)
+        .padding({ left: 20, right: 20, top: 18, bottom: 24 })
+    }
+    .width('100%')
+    .backgroundColor($r('app.color.page_background'))
+    .borderRadius({ topLeft: 20, topRight: 20 })
+  }
+
+  @Builder ShareQrPage() {
+    Column() {
+      Row() {
+        Row() {
+          Image($r('app.media.arrow_right')).width(16).height(16)
+            .fillColor($r('app.color.primary_text'))
+            .rotate({ angle: 180 })
+        }
+        .width(36).height(36).borderRadius(18)
+        .backgroundColor($r('app.color.card_background'))
+        .justifyContent(FlexAlign.Center)
+        .accessibilityText('返回选择分享平台')
+        .onClick(() => { this.activeSheet = 2 })
+        Text('二维码名片').fontSize(22).fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.primary_text')).margin({ left: 12 })
+        Text(this.selectedPlatform === 'harmony' ? '鸿蒙端' : '安卓端')
+          .fontSize(12).fontColor($r('app.color.selected'))
+          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+          .backgroundColor($r('app.color.accent_soft_bg'))
+          .borderRadius(12).margin({ left: 8 })
+      }
+      .width('100%').padding({ left: 20, right: 20, top: 12, bottom: 18 })
+
+      if (String(this.hostPhone) !== '') {
+        Column() {
+          // 固定白底黑码，避免深色模式下二维码对比度不足
+          Column() {
+            QRCode(this.getShareUrl()).width(196).height(196)
+          }
+          .padding(14).backgroundColor('#FFFFFF').borderRadius(18)
+          Text(this.hostName).fontSize(18).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.primary_text')).margin({ top: 16 })
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.hostPhone).fontSize(13)
+            .fontColor($r('app.color.secondary_text')).margin({ top: 3 })
+        }
+        .constraintSize({ maxWidth: '100%' })
+        .padding({ left: 24, right: 24, top: 20, bottom: 20 })
+        .backgroundColor($r('app.color.card_background'))
+        .borderRadius(24)
+        .shadow({ radius: 16, color: '#0000001A', offsetY: 6 })
+
+        Button(this.shareLoading ? '准备中...' : '分享名片')
+          .width('100%').height(48)
+          .fontSize(16).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_on_primary'))
+          .backgroundColor($r('app.color.primary_button'))
+          .borderRadius(24)
+          .enabled(!this.shareLoading)
+          .margin({ top: 20 })
+          .onClick(async () => {
+            this.shareLoading = true
+            const shareUrl = this.getShareUrl()
+            const shareUtils = new ShareUtils(this.context, shareUrl)
+            const ok = await shareUtils.prepare()
+            if (ok) {
+              this.doShare(shareUtils.FileUri, shareUrl)
+            } else {
+              promptAction.showToast({ message: '生成分享图片失败' })
+            }
+            this.shareLoading = false
+          })
+        Text('二维码包含账号凭据，请仅分享给可信的人').fontSize(12)
+          .fontColor($r('app.color.secondary_text')).margin({ top: 14 })
+      } else {
+        Column() {
+          LoadingProgress().width(48).height(48).color($r('app.color.secondary_text'))
+          Text('正在加载用户信息...').fontSize(14)
+            .fontColor($r('app.color.secondary_text')).margin({ top: 14 })
+        }
+        .height(300).justifyContent(FlexAlign.Center)
+      }
+    }
+    .width('100%').height('100%')
+    .padding({ left: 20, right: 20, bottom: 24 })
+    .backgroundColor($r('app.color.page_background'))
+    .borderRadius({ topLeft: 20, topRight: 20 })
+  }
+
   @Builder UnifiedSheet() {
     if (this.activeSheet === 0) {
       SettingsComponent()
     } else if (this.activeSheet === 2) {
-      Column() {
-        Column().width(36).height(4).borderRadius(2).margin({ top: 10 })
-        Text('分享给谁').fontSize(24).fontWeight(FontWeight.Bold)
-          .width('100%').textAlign(TextAlign.Start).padding({ left: 20, bottom: 20 })
-        Column() {
-          Row() {
-            Column() {
-              Text('鸿蒙用户').fontSize(18).fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.primary_text'))
-              Text('扫码后直接在本应用打开，一键导入').fontSize(13)
-                .fontColor($r('app.color.secondary_text')).margin({ top: 4 })
-            }
-            .alignItems(HorizontalAlign.Start).layoutWeight(1)
-            if (this.selectedPlatform === 'harmony') {
-              Image($r('app.media.ic_public_ok')).width(20).height(20).fillColor($r('app.color.selected'))
-            }
-          }
-          .width('100%').padding(16).backgroundColor($r('app.color.card_background'))
-          .borderRadius(12).margin({ bottom: 12 })
-          .onClick(() => { this.chooseSharePlatform('harmony') })
-
-          Row() {
-            Column() {
-              Text('安卓用户').fontSize(18).fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.primary_text'))
-              Text('扫码后由安卓版 ChaoxingSignFaker 导入').fontSize(13)
-                .fontColor($r('app.color.secondary_text')).margin({ top: 4 })
-            }
-            .alignItems(HorizontalAlign.Start).layoutWeight(1)
-            if (this.selectedPlatform === 'android') {
-              Image($r('app.media.ic_public_ok')).width(20).height(20).fillColor($r('app.color.selected'))
-            }
-          }
-          .width('100%').padding(16).backgroundColor($r('app.color.card_background'))
-          .borderRadius(12)
-          .onClick(() => { this.chooseSharePlatform('android') })
-        }
-        .width('100%').padding({ left: 20, right: 20 })
-        Text('链接包含账号凭据，请仅分享给可信的人').fontSize(12)
-          .fontColor($r('app.color.secondary_text')).margin({ top: 20, bottom: 24 }).padding({ left: 20, right: 20 })
-      }
-      .width('100%').backgroundColor($r('app.color.page_background'))
-      .borderRadius({ topLeft: 20, topRight: 20 })
+      this.SharePlatformPicker()
     } else if (this.activeSheet === 1) {
-      Column() {
-        // 半屏弹层拖拽指示条
-        Column()
-          .width(36).height(4).borderRadius(2)
-          .margin({ top: 10 })
-        Text('二维码名片').fontSize(24).fontWeight(FontWeight.Bold)
-          .width('100%').textAlign(TextAlign.Start).padding({ left: 20, bottom: 20 })
-        if (this.getShareUrl()) {
-          Column() {
-            Column() { QRCode(this.getShareUrl()).width(200).height(200) }
-            .padding(20).backgroundColor($r('app.color.card_background'))
-            .borderRadius(16).shadow({ radius: 12, color: '#00000010', offsetY: 4 })
-            Text(this.hostName).fontSize(20).fontWeight(FontWeight.Medium)
-              .margin({ top: 20 }).fontColor($r('app.color.primary_text'))
-          }
-          .width('100%').alignItems(HorizontalAlign.Center).margin({ bottom: 40 })
-          Button(this.shareLoading ? '准备中...' : '分享名片').width('90%').height(50)
-            .fontColor($r('app.color.text_on_primary'))
-            .backgroundColor($r('app.color.class_button')).borderRadius(25)
-            .enabled(!this.shareLoading)
-            .onClick(async () => {
-              this.shareLoading = true
-              const shareUrl = this.getShareUrl()
-              const shareUtils = new ShareUtils(this.context, shareUrl)
-              const ok = await shareUtils.prepare()
-              if (ok) {
-                this.doShare(shareUtils.FileUri, shareUrl)
-              } else {
-                promptAction.showToast({ message: '生成分享图片失败' })
-              }
-              this.shareLoading = false
-            })
-        } else {
-          Column() {
-            LoadingProgress().width(60).height(60).color($r('app.color.secondary_text'))
-            Text('正在加载用户信息...').fontSize(16)
-              .fontColor($r('app.color.secondary_text')).margin({ top: 20 })
-          }
-          .height(300).justifyContent(FlexAlign.Center)
-        }
-      }
-      .width('100%').height('100%')
-      .backgroundColor($r('app.color.page_background'))
-      .borderRadius({ topLeft: 20, topRight: 20 })
+      this.ShareQrPage()
     }
   }
 
@@ -370,11 +437,6 @@ struct UserInfoComponent {
       // 设置内容长且可滚动：固定 90% 高度（activeSheet 在打开前已就位，选项按内容分支生效）；
       // 二维码名片内容短，保持自适应高度档位
       height: this.activeSheet === 0 ? '90%' : 'auto',
-      onDisappear: () => {
-        if (this.activeSheet === 2) {
-          this.activeSheet = 1
-        }
-      },
       detents: this.activeSheet === 0 ? undefined : [SheetSize.MEDIUM, SheetSize.LARGE],
       // 内容组件自身背景透明，表面色统一由 sheet 提供（延伸进小白条避让区，双色会形成断层）
       backgroundColor: $r('app.color.page_background')
