@@ -9,6 +9,7 @@ import { BusinessError, request } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import urlTools from './urlTools'
 import CryptoJS from '@ohos/crypto-js';
+import { Http } from './httpClient';
 
 const TAG = 'LoginService';
 const DOMAIN = 0x0001;
@@ -161,17 +162,10 @@ export class loginFunction {
       }
     }
 
-    const httpRequest = http.createHttp();
-    const url = ChaoXingApi.URL_GET_USER_INFO
     try {
-      const result = await httpRequest.request(url, {
-        method: http.RequestMethod.GET,
-        header: {
-          "Cookie": cookies
-        }
-      })
-      if (result.responseCode >= 300 || result.responseCode < 200) {
-        hilog.error(DOMAIN, TAG, `Get user info failed: Server error (${result.responseCode})`);
+      const result = await Http.get(ChaoXingApi.URL_GET_USER_INFO, cookies)
+      if (result.code >= 300 || result.code < 200) {
+        hilog.error(DOMAIN, TAG, `Get user info failed: Server error (${result.code})`);
         return {
           'msg': 'service error',
           'uname': '',
@@ -183,7 +177,7 @@ export class loginFunction {
           'schoolNames': []
         }
       } else {
-        const JsonResult = JSON.parse(result.result as string) as object;
+        const JsonResult = JSON.parse(result.body) as object;
         const Json = (JsonResult as object)?.['msg'] as object
         const uname: string = (Json as object)?.['name'] || ''
         const pic: string = (Json as object)?.['pic'] || ''
@@ -246,8 +240,6 @@ export class loginFunction {
         clientId: '',
         schoolNames: []
       }
-    } finally {
-      httpRequest.destroy()
     }
   }
 

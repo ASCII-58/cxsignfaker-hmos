@@ -69,3 +69,7 @@ session-*.md
 /.aider*
 /.test/
 /_temp/
+
+# 学习通逆向资料（体积大，不入库）
+/chaoxing-7.0.7-reverse-20261215.zip
+/chaoxing-7.0.7-reverse-20261215/

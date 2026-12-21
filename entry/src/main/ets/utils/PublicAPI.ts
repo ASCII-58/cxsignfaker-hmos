@@ -110,13 +110,6 @@ export class ChaoXingApi {
    */
   static readonly URL_SIGN_OUT = new BuildableUrl('https://mobilelearn.chaoxing.com/newsign/signOut')
   /**
-   * 签到行为分析（preSign 后调用）
-   */
-  static readonly URL_ANALYSIS =
-    new BuildableUrl('https://mobilelearn.chaoxing.com/pptSign/analysis?vs=1&DB_STRATEGY=RANDOM')
-  static readonly URL_AFTER_ANALYSIS2 =
-    new BuildableUrl('https://mobilelearn.chaoxing.com/pptSign/analysis2?DB_STRATEGY=RANDOM')
-  /**
    * 人脸识别：校验人脸结果并获取 faceEnc
    */
   static readonly URL_CHECK_FACE_RESULT =

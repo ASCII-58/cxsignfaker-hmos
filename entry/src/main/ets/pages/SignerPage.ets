@@ -1,6 +1,11 @@
 import { ActivityInfo, SignType } from './ActivityListPage';
 import { CommonSignParams, parseSignResult, Sign, SignDetailResult, SignOutcome, UserQueryObject } from '../utils/sign';
 import { FaceApi } from '../utils/faceApi';
+import { ChaoXingApi } from '../utils/PublicAPI';
+import { ChaoxingCookieJar, cookieSessionKey } from '../utils/cookieJar';
+import { randomizeStylizeImage } from '../utils/faceStylize';
+import { uploadImageForObject } from '../utils/upload';
+import { Context } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { DatabaseManager, SavedLocation, SignRecordData, UserDataAndId } from '../utils/DataBase';
 import { loginFunction } from '../utils/Login';
@@ -1157,6 +1162,32 @@ export struct SignPage {
     baseParams: CommonSignParams, map: Map<string, string[]>): Promise<SignOutcome> {
     const loginInfo = await loginFunction.getUserInfo(userInfo.cookies)
     const uidForSign = loginInfo.puid ? loginInfo.puid : userInfo.uid.toString()
+    const activityId = this.activityInfo?.ActivityId || ''
+    const referer = ChaoXingApi.URL_PRE_SIGN.buildUrl({
+      courseId: this.activityInfo?.CourseId || '',
+      classId: this.activityInfo?.ClassId || '',
+      activePrimaryId: activityId,
+      uid: uidForSign
+    }).toString()
+
+    const persistCookies = async (): Promise<void> => {
+      try {
+        const snapshot = ChaoxingCookieJar.snapshot(cookieSessionKey(userInfo.cookies))
+        if (snapshot) {
+          await DatabaseManager.getInstance().updateUser(userInfo.id, { cookies: snapshot }, userInfo.id === 0)
+        }
+      } catch (e) {
+        hilog.error(DOMAIN, TAG, `Persist merged cookies failed: ${(e as Error).message}`)
+      }
+    }
+    const finish = async (outcome: SignOutcome): Promise<SignOutcome> => {
+      await persistCookies()
+      if (outcome.kind === 'faceFail') {
+        outcome = { kind: 'face', message: outcome.message, needCaptcha: false }
+      }
+      this.recordOutcome(map, outcome, loginInfo.uname, 'sign', uidForSign)
+      return outcome
+    }
 
     const params: CommonSignParams = {
       activeId: baseParams.activeId,
@@ -1169,18 +1200,21 @@ export struct SignPage {
     if (this.ifPhoto && photoObjId) {
       params.objectId = photoObjId
     }
-    // 人脸识别参数（对齐上游 addFaceRecognitionParameter）
+    // 人脸参数（对齐上游 addFaceRecognitionParameter 终局）：clientId/referer 任一失败硬失败，不无脸续签
+    let currentFaceId = faceObjId
     if (faceObjId) {
       params.courseId = this.activityInfo?.CourseId || ''
       params.currentFaceId = faceObjId
       try {
-        params.faceEnc = await FaceApi.CheckFaceResultAndGetEnc(userInfo.cookies,
-          this.activityInfo?.ActivityId || '', faceObjId, loginInfo.clientId)
+        const faceResult = await FaceApi.CheckFaceResultAndGetEnc(userInfo.cookies,
+          activityId, faceObjId, loginInfo.clientId, referer)
+        params.faceEnc = faceResult.enc
+        if (faceResult.code) {
+          params.faceCode = faceResult.code
+        }
+        params.faceFailConfirmed = '0'
       } catch (e) {
-        hilog.error(DOMAIN, TAG, `Get faceEnc failed: ${(e as Error).message}`)
-        params.courseId = ''
-        params.currentFaceId = ''
-        params.faceEnc = ''
+        return finish({ kind: 'face', message: (e as Error).message, needCaptcha: false })
       }
     }
 
@@ -1193,19 +1227,135 @@ export struct SignPage {
     let raw = await Sign.DoSignInV2(userInfo.cookies, params, userQueryParams)
     let outcome = parseSignResult(raw)
 
-    // 需要验证码：弹窗完成后带 validate 重新签到（对齐上游 signWithCaptcha）
+    // faceFail_<code> 首次重签一次（对齐上游 retrySignWithFaceFailConfirmed）：带 faceFailCode + faceFailConfirmed=1
+    if (outcome.kind === 'faceFail' && outcome.faceFailCode !== null && outcome.faceFailCode !== undefined) {
+      const retryParams: CommonSignParams = {
+        activeId: params.activeId,
+        latitude: params.latitude,
+        longitude: params.longitude,
+        address: params.address,
+        enc: params.enc,
+        objectId: params.objectId,
+        signCode: params.signCode,
+        courseId: params.courseId,
+        currentFaceId: params.currentFaceId,
+        faceEnc: params.faceEnc,
+        faceCode: params.faceCode,
+        faceFailCode: outcome.faceFailCode.toString(),
+        faceFailConfirmed: '1'
+      }
+      raw = await Sign.DoSignInV2(userInfo.cookies, retryParams, userQueryParams)
+      outcome = parseSignResult(raw)
+    }
+
+    // AntiCheat：先 validate 恢复（对齐上游 tryResendWhenSignFailed 顺序）
+    let captchaValidate: string | null = null
+    if (outcome.kind === 'antiCheat') {
+      try {
+        const validate = await this.requestCaptcha(userInfo.cookies, loginInfo.uname, uidForSign)
+        if (validate) {
+          if (validate.trim() === '') {
+            return finish({ kind: 'error', message: '验证码凭据为空，请重新验证', needCaptcha: false })
+          }
+          const retryParams: CommonSignParams = {
+            activeId: params.activeId,
+            latitude: params.latitude,
+            longitude: params.longitude,
+            address: params.address,
+            enc: params.enc,
+            objectId: params.objectId,
+            signCode: params.signCode,
+            courseId: params.courseId,
+            currentFaceId: params.currentFaceId,
+            faceEnc: params.faceEnc,
+            faceCode: params.faceCode,
+            faceFailConfirmed: params.faceFailConfirmed,
+            enc2: outcome.signEnc2 ? outcome.signEnc2 : undefined
+          }
+          raw = await Sign.DoSignInV2(userInfo.cookies, retryParams, userQueryParams, validate)
+          captchaValidate = validate
+          outcome = parseSignResult(raw)
+        }
+      } catch (e) {
+        hilog.error(DOMAIN, TAG, `AntiCheat validate resend failed: ${(e as Error).message}`)
+      }
+    }
+
+    // AntiCheat 且 validate 未恢复：restylize 换图重签（对齐上游 tryResendWithRestylizeFaceImage；源图回下载当前图）
+    if (outcome.kind === 'antiCheat' && currentFaceId) {
+      try {
+        const context = this.getUIContext().getHostContext() as Context
+        const srcPath = context.cacheDir + '/' + ChaoxingUtils.generatePhotoName() + '_restyle_src.jpg'
+        const dstPath = context.cacheDir + '/' + ChaoxingUtils.generatePhotoName() + '_restyle.jpg'
+        await FaceApi.DownloadFaceImage(currentFaceId, srcPath)
+        await randomizeStylizeImage(srcPath, dstPath)
+        const puid = loginInfo.puid ? loginInfo.puid : userInfo.uid.toString()
+        const newObjectId = await uploadImageForObject(context, userInfo.cookies, puid, dstPath, undefined, false)
+        const faceResult = await FaceApi.CheckFaceResultAndGetEnc(userInfo.cookies,
+          activityId, newObjectId, loginInfo.clientId, referer)
+        const retryParams: CommonSignParams = {
+          activeId: params.activeId,
+          latitude: params.latitude,
+          longitude: params.longitude,
+          address: params.address,
+          enc: params.enc,
+          objectId: params.objectId,
+          signCode: params.signCode,
+          courseId: params.courseId,
+          currentFaceId: newObjectId,
+          faceEnc: faceResult.enc,
+          faceCode: faceResult.code ? faceResult.code : params.faceCode,
+          faceFailConfirmed: '0',
+          enc2: params.enc2
+        }
+        raw = await Sign.DoSignInV2(userInfo.cookies, retryParams, userQueryParams,
+          captchaValidate ? captchaValidate : undefined)
+        outcome = parseSignResult(raw)
+        currentFaceId = newObjectId
+        params.currentFaceId = newObjectId
+        params.faceEnc = faceResult.enc
+        if (faceResult.code) {
+          params.faceCode = faceResult.code
+        }
+        params.faceFailConfirmed = '0'
+      } catch (e) {
+        hilog.error(DOMAIN, TAG, `AntiCheat restylize resend failed: ${(e as Error).message}`)
+      }
+    }
+
+    // 需要验证码：弹窗完成后带 validate 重新签到；已带 validate 再回 validate 按上游守卫失败
     if (outcome.needCaptcha) {
+      if (captchaValidate) {
+        return finish({ kind: 'error', message: '验证码凭据未被接受，请重新验证', needCaptcha: false })
+      }
       const validate = await this.requestCaptcha(userInfo.cookies, loginInfo.uname, uidForSign)
       if (validate) {
-        raw = await Sign.DoSignInV2(userInfo.cookies, params, userQueryParams, validate)
+        const retryParams: CommonSignParams = {
+          activeId: params.activeId,
+          latitude: params.latitude,
+          longitude: params.longitude,
+          address: params.address,
+          enc: params.enc,
+          objectId: params.objectId,
+          signCode: params.signCode,
+          courseId: params.courseId ? params.courseId : undefined,
+          currentFaceId: params.currentFaceId,
+          faceEnc: params.faceEnc,
+          faceCode: params.faceCode,
+          faceFailConfirmed: params.faceFailConfirmed,
+          enc2: outcome.signEnc2 ? outcome.signEnc2 : undefined
+        }
+        raw = await Sign.DoSignInV2(userInfo.cookies, retryParams, userQueryParams, validate)
         outcome = parseSignResult(raw)
+        if (outcome.needCaptcha) {
+          return finish({ kind: 'error', message: '验证码凭据未被接受，请重新验证', needCaptcha: false })
+        }
       } else {
         outcome = { kind: 'error', message: '验证码校验被跳过', needCaptcha: false }
       }
     }
 
-    this.recordOutcome(map, outcome, loginInfo.uname, 'sign', uidForSign)
-    return outcome
+    return finish(outcome)
   }
 
   /**

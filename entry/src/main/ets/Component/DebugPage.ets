@@ -445,7 +445,10 @@ export struct DebugPage {
   /** 4. 人脸 faceResult 构造（buildFaceResult + signToken MD5，纯本地） */
   private async testBuildFaceResult() {
     const clientId = this.testClientId.trim();
-    const r = JSON.parse(FaceApi.buildFaceResult('debugObjectId', clientId || undefined)) as FaceResultParam;
+    if (!clientId) {
+      throw new Error('请先在输入框粘贴 clientId（上游 1.20.2 起 buildFaceResult 必填）');
+    }
+    const r = JSON.parse(FaceApi.buildFaceResult(clientId, 'debugObjectId')) as FaceResultParam;
     if (r.currentFaceId !== 'debugObjectId' || r.LiveDetectionStatus !== 1 || r.collectStatus !== 1) {
       throw new Error('faceResult 基础字段不符');
     }
@@ -497,7 +500,10 @@ export struct DebugPage {
       // ③ 模拟上传得到 objectId，构造 faceResult（真实 buildFaceResult，clientId 选填验签名）
       const objectId = `mock${Date.now()}`;
       const clientId = this.testClientId.trim();
-      const r = JSON.parse(FaceApi.buildFaceResult(objectId, clientId || undefined)) as FaceResultParam;
+      if (!clientId) {
+        throw new Error('请先在输入框粘贴 clientId（上游 1.20.2 起 buildFaceResult 必填）');
+      }
+      const r = JSON.parse(FaceApi.buildFaceResult(clientId, objectId)) as FaceResultParam;
       if (r.currentFaceId !== objectId) {
         throw new Error('faceResult 字段不符');
       }

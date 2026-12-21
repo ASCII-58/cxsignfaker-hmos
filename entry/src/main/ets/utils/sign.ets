@@ -36,6 +36,10 @@ export interface CommonSignParams {
   courseId?: string;
   currentFaceId?: string;
   faceEnc?: string;
+  faceCode?: string;
+  enc2?: string;
+  faceFailCode?: string;
+  faceFailConfirmed?: string;
 }
 
 /** 完整活动详情（getPPTActiveInfo 的 data 字段） */
@@ -51,11 +55,15 @@ export interface SignDetailResult extends SignInfoResult {
   otherId: string;
 }
 
-/** 签到结果统一解析（对齐上游 checkSignResult 的全部状态） */
+/** 签到结果统一解析（对齐上游 checkSignResult 终局的全部状态） */
 export interface SignOutcome {
-  kind: string; // success | already | captcha | ended | qrcodeExpired | wrongPosition | face | error
+  kind: string; // success | already | captcha | ended | qrcodeExpired | wrongPosition | face | faceFail | antiCheat | error
   message: string;
   needCaptcha: boolean;
+  /** validate_<enc2> 携带的二级 enc（对齐上游 signEnc2） */
+  signEnc2?: string | null;
+  /** faceFail_<code> 的失败码（对齐上游 failCode） */
+  faceFailCode?: number | null;
 }
 
 /** 待签到的用户信息（含 puid，与上游签到参数一致） */
@@ -72,18 +80,30 @@ export interface SignInfoResult {
   signOutPublishTimeStamp: number;
 }
 
-export function parseSignResult(raw: string): SignOutcome {
-  if (raw === 'success') {
-    return { kind: 'success', message: '签到成功', needCaptcha: false };
+export function getFaceFailReason(code: number | null | undefined): string {
+  return code === 2 ? '活体检测失败' : '未通过人脸校验';
+}
+
+export function parseSignResult(rawInput: string): SignOutcome {
+  const raw = rawInput.trim();
+  if (raw === '签到环境异常，请重新进入签到页') {
+    return { kind: 'antiCheat', message: '同一张人脸照片多次使用被学习通拦截', needCaptcha: false };
   }
   if (raw.startsWith('[face]')) {
-    return { kind: 'face', message: `人脸校验未通过: ${raw.substring(6)}`, needCaptcha: false };
+    return { kind: 'face', message: raw.substring(6), needCaptcha: false };
   }
   if (raw === 'success2') {
     return { kind: 'ended', message: '迟到或签到已结束', needCaptcha: false };
   }
+  if (raw === 'fail-need-qrcode') {
+    return { kind: 'error', message: '签到失败：服务端要求提交二维码参数（enc），请重新扫描老师展示的二维码', needCaptcha: false };
+  }
   if (raw === '签到失败，请重新扫描。') {
     return { kind: 'qrcodeExpired', message: '签到二维码已过期，请重新扫码', needCaptcha: false };
+  }
+  if (raw.startsWith('checkFace_')) {
+    const suffix = raw.substring('checkFace_'.length);
+    return { kind: 'error', message: raw, needCaptcha: false, signEnc2: suffix.trim() !== '' ? suffix : null };
   }
   if (raw.startsWith('errorLocation')) {
     const distance = parseFloat(raw.split('_')[1]);
@@ -96,8 +116,24 @@ export function parseSignResult(raw: string): SignOutcome {
   if (raw === '您已签到过了') {
     return { kind: 'already', message: '您已签到过了', needCaptcha: false };
   }
-  if (raw.startsWith('validate')) {
-    return { kind: 'captcha', message: '需要验证码', needCaptcha: true };
+  if (raw.includes('同一设备不允许重复签到')) {
+    return { kind: 'error', message: '同一设备不允许重复签到', needCaptcha: false };
+  }
+  if (raw === 'validate' || raw.startsWith('validate_')) {
+    let signEnc2: string | null = null;
+    if (raw.startsWith('validate_')) {
+      const suffix = raw.substring('validate_'.length);
+      signEnc2 = suffix.trim() !== '' ? suffix : null;
+    }
+    return { kind: 'captcha', message: '需要验证码', needCaptcha: true, signEnc2: signEnc2 };
+  }
+  if (raw.startsWith('faceFail_')) {
+    const codeNum = Number(raw.substring('faceFail_'.length));
+    const failCode = Number.isInteger(codeNum) ? codeNum : null;
+    return { kind: 'faceFail', message: getFaceFailReason(failCode), needCaptcha: false, faceFailCode: failCode };
+  }
+  if (raw === 'success') {
+    return { kind: 'success', message: '签到成功', needCaptcha: false };
   }
   if (raw.includes('<html') || raw.includes('500 Internal Server Error')) {
     return { kind: 'error', message: '服务端错误 (500)', needCaptcha: false };
@@ -187,7 +223,7 @@ export class Sign {
     if (response.code === 302 || response.body.includes(SIGN_NO_PERMISSION_MARKER)) {
       return -1;
     }
-    await Sign.postAnalysis(cookies, activePrimaryId);
+    // 对齐上游 1.20.2 终局：preSign 不再调 postAnalysis（方法与端点已删除）
     if (response.body.includes(SIGN_EXPIRED_MARKER)) {
       return 2;
     }
@@ -199,21 +235,6 @@ export class Sign {
       return -1;
     }
     return 1;
-  }
-
-  /**
-   * 签到行为分析回传（对齐上游 postAnalysis/postAfterAnalysis），失败不阻断签到
-   */
-  static async postAnalysis(cookies: string, activeId: string): Promise<void> {
-    try {
-      const response = await Http.get(ChaoXingApi.URL_ANALYSIS.buildUrl({ 'aid': activeId }).toString(), cookies);
-      const match = /code='\+'([a-f0-9]+)'/.exec(response.body);
-      if (match && match[1]) {
-        await Http.get(ChaoXingApi.URL_AFTER_ANALYSIS2.buildUrl({ 'code': match[1] }).toString(), cookies);
-      }
-    } catch (error) {
-      hilog.error(DOMAIN, TAG, `Post analysis failed: ${(error as Error).message}`);
-    }
   }
 
   /**
@@ -245,18 +266,34 @@ export class Sign {
       commonParams.faceEnc = commonQueryParams.faceEnc;
       commonParams.courseId = commonQueryParams.courseId;
     }
+    if (commonQueryParams.faceFailCode !== undefined) {
+      commonParams.faceFailCode = commonQueryParams.faceFailCode;
+    }
+    if (commonQueryParams.faceFailConfirmed !== undefined) {
+      commonParams.faceFailConfirmed = commonQueryParams.faceFailConfirmed;
+    }
     let builder = ChaoXingApi.URL_SIGN.buildUrl(commonParams)
       .buildUrl(userQueryParams)
       .buildUrl({ deviceCode: deviceCode });
     if (commonParams.currentFaceId) {
-      builder = builder.buildUrl({ 'ifCFP': '0', 'faceCode': '', 'faceEncAid': '' });
+      const faceParams: Record<string, string> = { 'ifCFP': '0' };
+      if (commonQueryParams.faceCode) {
+        faceParams['faceCode'] = commonQueryParams.faceCode;
+      }
+      if (commonParams.faceFailConfirmed === undefined) {
+        faceParams['faceFailConfirmed'] = '0';
+      }
+      builder = builder.buildUrl(faceParams);
     }
-    if (validate) {
-      builder = builder.buildUrl({ 'validate': validate });
+    // 对齐上游终局：validate 恒发（null 也发空串）
+    builder = builder.buildUrl({ 'validate': validate ? validate : '' });
+    if (commonQueryParams.enc2) {
+      builder = builder.buildUrl({ 'enc2': commonQueryParams.enc2 });
     }
     const requestUrl = builder.toString();
     hilog.info(DOMAIN, TAG, `DoSignInV2 request: ${requestUrl}`);
-    const body = (await Http.get(requestUrl, cookies)).body;
+    const body = (await Http.get(requestUrl, cookies,
+      { 'Origin': 'https://mobilelearn.chaoxing.com', 'X-Requested-With': 'XMLHttpRequest' })).body;
     hilog.info(DOMAIN, TAG, `DoSignInV2 response: ${body}`);
     return body;
   }
