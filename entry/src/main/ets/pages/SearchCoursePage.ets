@@ -36,7 +36,7 @@ struct CourseItem {
           .width(44)
           .height(44)
           .borderRadius(12)
-          .backgroundColor($r('sys.color.ohos_id_color_component_normal'))
+          .backgroundColor($r('app.color.text_field_bg'))
       }
 
       Column() {
@@ -161,16 +161,16 @@ export default struct SearchLongTakeTransitionPageTwo {
           }
           .width(40).height(40)
           .borderRadius(12)
-          .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
+          .backgroundColor($r('app.color.primary_button'))
           .justifyContent(FlexAlign.Center)
           .onClick(() => { this.onArrowClicked(); })
 
           Search({ placeholder: '搜索课程名称或教师', value: $$this.searchText })
             .height(40)
-            .placeholderColor($r('sys.color.ohos_id_color_text_secondary'))
+            .placeholderColor($r('app.color.secondary_text'))
             .layoutWeight(1)
             .borderRadius(20)
-            .backgroundColor($r('sys.color.ohos_id_color_component_normal'))
+            .backgroundColor($r('app.color.text_field_bg'))
             .geometryTransition('SEARCH_ONE_SHOT_DEMO_TRANSITION_ID')
             .defaultFocus(true)
             .focusOnTouch(true)
@@ -243,7 +243,7 @@ export default struct SearchLongTakeTransitionPageTwo {
                 }
               })
             }
-            .divider({ strokeWidth: 0.5, color: $r('sys.color.comp_divider'), startMargin: 72, endMargin: 16 })
+            .divider({ strokeWidth: 0.5, color: $r('app.color.input_padding'), startMargin: 72, endMargin: 16 })
             .width('100%')
             .layoutWeight(1)
             .padding({ left: 0, right: 0 })

@@ -26,11 +26,11 @@
     },
     {
       "name": "class_button",
-      "value": "#1F883D"
+      "value": "#1A7F37"
     },
     {
       "name": "class_button_disabled",
-      "value": "#8BCD95"
+      "value": "#6E7781"
     },
     {
       "name": "class_icon_border",
@@ -90,7 +90,7 @@
     },
     {
       "name": "text_placeholder",
-      "value": "#8C9196"
+      "value": "#57606A"
     },
     {
       "name": "primary_button",
@@ -99,6 +99,10 @@
     {
       "name": "beta_badge",
       "value": "#BF8700"
+    },
+    {
+      "name": "warning_text",
+      "value": "#9A6700"
     },
     {
       "name": "captcha_status_text",

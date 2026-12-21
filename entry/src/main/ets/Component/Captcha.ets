@@ -315,7 +315,7 @@ export struct CaptchaComponent {
       Text(this.captchaUser ? `为 ${this.captchaUser.uname} 完成验证` : '验证码')
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
-        .fontColor($r('sys.color.ohos_id_color_text_primary'))
+        .fontColor($r('app.color.primary_text'))
         .margin({ bottom: 12 })
 
       if (this.isLoading && !this.info.token) {
@@ -331,7 +331,7 @@ export struct CaptchaComponent {
         Column() {
           Text(this.errMsg)
             .fontSize(14)
-            .fontColor($r('sys.color.ohos_id_color_warning'))
+            .fontColor($r('app.color.warning_text'))
         }
         .width('100%')
         .aspectRatio(2)
@@ -363,7 +363,7 @@ export struct CaptchaComponent {
           LoadingProgress()
             .width(18)
             .height(18)
-            .color($r('sys.color.ohos_id_color_emphasize'))
+            .color($r('app.color.primary_button'))
           Text(this.autoStatus)
             .fontSize(13)
             .fontColor($r('app.color.captcha_status_text'))
@@ -385,9 +385,9 @@ export struct CaptchaComponent {
       }
 
       Slider({ value: $$this.sliderValue, max: this.sliderMax })
-        .blockColor($r('sys.color.ohos_id_color_emphasize'))
-        .trackColor($r('sys.color.comp_divider'))
-        .selectedColor($r('sys.color.ohos_id_color_emphasize'))
+        .blockColor($r('app.color.primary_button'))
+        .trackColor($r('app.color.input_padding'))
+        .selectedColor($r('app.color.primary_button'))
         .enabled(!this.isLoading && !this.errMsg && !this.isChecking)
         .onChange((value: number, mode: SliderChangeMode) => {
           if (mode === SliderChangeMode.End) {
@@ -399,8 +399,8 @@ export struct CaptchaComponent {
         Button('刷新')
           .layoutWeight(1)
           .fontSize(14)
-          .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
-          .fontColor($r('sys.color.ohos_id_color_text_primary'))
+          .backgroundColor($r('app.color.primary_button'))
+          .fontColor($r('app.color.primary_text'))
           .enabled(!this.isLoading && !this.isChecking)
           .onClick(() => {
             this.refresh()
@@ -408,8 +408,8 @@ export struct CaptchaComponent {
         Button('跳过该用户')
           .layoutWeight(1)
           .fontSize(14)
-          .backgroundColor($r('sys.color.ohos_id_color_warning'))
-          .fontColor($r('sys.color.ohos_id_color_text_primary'))
+          .backgroundColor($r('app.color.text_field_bg'))
+          .fontColor($r('app.color.primary_text'))
           .enabled(!this.isChecking)
           .onClick(() => {
             this.skip()

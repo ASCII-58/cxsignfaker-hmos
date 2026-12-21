@@ -32,11 +32,11 @@ export struct Icon {
           .height(48)
           .borderRadius(24) // 圆形
           .objectFit(ImageFit.Cover)
-          .border({ width: 1, color: $r('sys.color.comp_divider') }) // 系统分割线颜色
+          .border({ width: 1, color: $r('app.color.input_padding') }) // 系统分割线颜色
       } else {
         // 加载占位图
         Circle({ width: 48, height: 48 })
-          .fill($r('sys.color.ohos_id_color_component_normal')) // 系统组件默认色
+          .fill($r('app.color.text_field_bg')) // 系统组件默认色
       }
     }
     .margin({ right: 12 })
@@ -70,7 +70,7 @@ export struct Icon {
 @Reusable
 @Component
 export struct userItem {
-  @State bgColor: Resource = $r('sys.color.ohos_id_color_card_bg'); // 默认卡片背景
+  @State bgColor: Resource = $r('app.color.card_background'); // 默认卡片背景
   @Prop user: userMenu
   @Link @Watch('onSelectionChange') signIdArray: number[]
 
@@ -99,12 +99,12 @@ export struct userItem {
         Text(this.user.uname)
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
-          .fontColor($r('sys.color.ohos_id_color_text_primary'))
+          .fontColor($r('app.color.primary_text'))
 
         Text(this.permissionText())
           .fontSize(12)
-          .fontColor(this.user.SignPermission === 1 ? $r('sys.color.ohos_id_color_text_secondary') :
-            $r('sys.color.ohos_id_color_warning'))
+          .fontColor(this.user.SignPermission === 1 ? $r('app.color.secondary_text') :
+            $r('app.color.warning_text'))
           .margin({ top: 4 })
       }
       .alignItems(HorizontalAlign.Start)
@@ -113,7 +113,7 @@ export struct userItem {
       // 使用 Checkbox 代替纯背景色变化，交互更明确
       Checkbox()
         .select(this.signIdArray.includes(this.user.id))
-        .selectedColor($r('sys.color.ohos_id_color_connected'))
+        .selectedColor($r('app.color.selected'))
         .hitTestBehavior(HitTestMode.None) // 让点击事件穿透到 Row
     }
     .width('100%')

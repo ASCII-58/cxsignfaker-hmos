@@ -74,7 +74,7 @@
     },
     {
       "name": "unsignable",
-      "value": "#DA3633"
+      "value": "#F85149"
     },
     {
       "name": "unselected",
@@ -90,15 +90,19 @@
     },
     {
       "name": "text_placeholder",
-      "value": "#6E7681"
+      "value": "#8B949E"
     },
     {
       "name": "primary_button",
-      "value": "#4D8DF7"
+      "value": "#1F6FEB"
     },
     {
       "name": "beta_badge",
       "value": "#D29922"
+    },
+    {
+      "name": "warning_text",
+      "value": "#E3B341"
     },
     {
       "name": "captcha_status_text",

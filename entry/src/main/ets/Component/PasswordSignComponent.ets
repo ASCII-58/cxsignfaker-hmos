@@ -73,7 +73,7 @@ export struct PasswordSignComponent {
     Column() {
       Text(`请输入${MIN_SIGN_CODE_LENGTH}-${MAX_SIGN_CODE_LENGTH}位数字签到码（为所有勾选用户代签）`)
         .fontSize(14)
-        .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+        .fontColor($r('app.color.secondary_text'))
         .margin({ bottom: 24 })
 
       // 签到码输入框
@@ -96,8 +96,8 @@ export struct PasswordSignComponent {
         Text(this.resultMsg)
           .fontSize(14)
           .fontColor(this.codeReady ?
-            $r('sys.color.ohos_id_color_emphasize') :
-            $r('sys.color.ohos_id_color_warning'))
+            $r('app.color.primary_button') :
+            $r('app.color.warning_text'))
           .margin({ bottom: 16 })
       }
 

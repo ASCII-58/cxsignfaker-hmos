@@ -52,7 +52,7 @@ struct signIcon {
         .width(44)
         .height(44)
         .fillColor(this.isEnded ? $r('app.color.secondary_text') : $r('app.color.icon'))
-        .borderColor(this.isEnded ? $r('sys.color.comp_divider') : $r('app.color.class_icon_border'))
+        .borderColor(this.isEnded ? $r('app.color.input_padding') : $r('app.color.class_icon_border'))
         .borderWidth(2)
         .borderRadius(12)
         .margin(10)
@@ -186,7 +186,7 @@ export struct ActivityListPage {
             }
           }, (Activity: ActivityItem) => `${this.loadEpoch}_${Activity.id}`)
         }
-        .divider({ strokeWidth: 0.5, color: $r('sys.color.comp_divider'), startMargin: 72, endMargin: 16 })
+        .divider({ strokeWidth: 0.5, color: $r('app.color.input_padding'), startMargin: 72, endMargin: 16 })
         .width('100%')
         .height('100%')
         .scrollBar(BarState.Off)

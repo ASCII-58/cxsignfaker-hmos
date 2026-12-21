@@ -1,7 +1,7 @@
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
-import { DatabaseManager } from '../utils/DataBase';
+import { DatabaseManager, UserDataAndId } from '../utils/DataBase';
 import { loginFunction } from '../utils/Login';
 import { ChaoxingUtils } from '../utils/utils';
 import { CrashReporter } from '../utils/CrashReporter';
@@ -259,7 +259,7 @@ export default class EntryAbility extends UIAbility {
       const loginBody = ChaoxingUtils.getLoginBody(ChaoxingUtils.encryptByAES(user.phone), user.pwd);
       const loginResult = await loginFunction.LoginChaoXing(loginBody);
       if (loginResult.ok && loginResult.cookies) {
-        await dbManager.updateUser(1, { cookies: loginResult.cookies }, true);
+        await dbManager.updateUser(user.id, { cookies: loginResult.cookies }, true);
       }
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'Refresh host cookies failed: %{public}s', (error as Error).message);
@@ -272,23 +272,15 @@ export default class EntryAbility extends UIAbility {
    */
   private async refreshOtherUsersCookiesAsync(dbManager: DatabaseManager): Promise<void> {
     try {
-      const userCount: number = await dbManager.getTableCount('OtherUser')
-      if (userCount === 0) {
+      // 先取快照再逐个刷新，避免并发删除导致按位置遍历错位/漏刷
+      const users = await dbManager.getAllUsers(false);
+      if (users.length === 0) {
         hilog.info(DOMAIN, TAG, 'No other users to refresh');
         return;
       }
 
-      hilog.info(DOMAIN, TAG, `Refreshing cookies for ${userCount} other users in background`);
-
-      // Get all users first
-      const userPromises: Promise<void>[] = [];
-
-      for (let index = 1; index <= userCount; index++) {
-        userPromises.push(this.refreshSingleUserCookies(dbManager, index));
-      }
-
-      // Run all user logins in parallel
-      await Promise.allSettled(userPromises);
+      hilog.info(DOMAIN, TAG, `Refreshing cookies for ${users.length} other users in background`);
+      await Promise.allSettled(users.map((user) => this.refreshSingleUserCookies(dbManager, user)));
 
       hilog.info(DOMAIN, TAG, 'Background cookie refresh completed');
     } catch (error) {
@@ -297,26 +289,26 @@ export default class EntryAbility extends UIAbility {
   }
 
   /**
-   * Refresh a single user's cookies
+   * Refresh a single other user's cookies
    */
-  private async refreshSingleUserCookies(dbManager: DatabaseManager, position: number): Promise<void> {
+  private async refreshSingleUserCookies(dbManager: DatabaseManager, userInfo: UserDataAndId): Promise<void> {
     try {
-      const userInfo = await dbManager.getUserByPosition(position)
-      if (userInfo !== null) {
-        const username = userInfo.phone
-        const pwd = userInfo.pwd
-        const loginBody = ChaoxingUtils.getLoginBody(ChaoxingUtils.encryptByAES(username), pwd)
-        const loginResult = await loginFunction.LoginChaoXing(loginBody)
-        if (loginResult.ok && loginResult.cookies) {
-          await dbManager.updateUser(userInfo.id, { cookies: loginResult.cookies }, false)
-          hilog.debug(DOMAIN, TAG, `Refreshed cookies for user at position ${position}`);
-        } else {
-          await dbManager.deleteUser(userInfo.id, false)
-          hilog.warn(DOMAIN, TAG, `Deleted user at position ${position} due to login failure`);
-        }
+      const username = userInfo.phone
+      const pwd = userInfo.pwd
+      const loginBody = ChaoxingUtils.getLoginBody(ChaoxingUtils.encryptByAES(username), pwd)
+      const loginResult = await loginFunction.LoginChaoXing(loginBody)
+      if (loginResult.ok && loginResult.cookies) {
+        await dbManager.updateUser(userInfo.id, { cookies: loginResult.cookies }, false)
+        hilog.debug(DOMAIN, TAG, `Refreshed cookies for user ID ${userInfo.id}`);
+      } else if (loginResult.credentialError === true) {
+        // 仅明确账密错误才删除账号；网络错误/服务器异常保留原数据等待下次重试
+        await dbManager.deleteUser(userInfo.id, false)
+        hilog.warn(DOMAIN, TAG, `Deleted user ID ${userInfo.id} due to credential error`);
+      } else {
+        hilog.warn(DOMAIN, TAG, `Skip deleting user ID ${userInfo.id}: ${loginResult.message}`);
       }
     } catch (error) {
-      hilog.error(DOMAIN, TAG, `Failed to refresh user at position ${position}: ${error.message}`);
+      hilog.error(DOMAIN, TAG, `Failed to refresh user ID ${userInfo.id}: ${error.message}`);
     }
   }
 }

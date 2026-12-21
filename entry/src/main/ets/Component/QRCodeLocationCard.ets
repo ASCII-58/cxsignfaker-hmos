@@ -27,7 +27,7 @@ export struct QRCodeLocation {
     Column() {
       Text('要求位置')
         .fontSize(14)
-        .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+        .fontColor($r('app.color.secondary_text'))
         .width('100%')
         .margin({ bottom: 8 })
 
@@ -35,16 +35,16 @@ export struct QRCodeLocation {
         Text(this.DestinationLocationName)
           .layoutWeight(1)
           .fontSize(16)
-          .fontColor($r('sys.color.ohos_id_color_text_primary'))
+          .fontColor($r('app.color.primary_text'))
           .maxLines(3)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         // 不设置 copyOption：一旦可选中，Text 会吞掉点击手势导致复制失效/误触文字选择
       }
       .width('100%')
       .padding(12)
-      .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+      .backgroundColor($r('app.color.card_background'))
       .borderRadius(12)
-      .border({ width: 1, color: $r('sys.color.comp_divider') })
+      .border({ width: 1, color: $r('app.color.input_padding') })
       .onClick(() => {
         if (this.DestinationLocationName !== '获取中...' && this.DestinationLocationName !== '该签到无要求位置') {
           ChaoxingUtils.copyText(this.DestinationLocationName)
@@ -55,19 +55,19 @@ export struct QRCodeLocation {
       if (this.Position) {
         Column() {
           Text(`已选位置: ${this.Position.address}`)
-            .fontSize(14).fontColor($r('sys.color.ohos_id_color_text_primary')).margin({ top: 8 })
+            .fontSize(14).fontColor($r('app.color.primary_text')).margin({ top: 8 })
           Text(`经度: ${this.Position.longitude}`)
             .fontSize(12)
-            .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+            .fontColor($r('app.color.text_placeholder'))
           Text(`纬度: ${this.Position.latitude}`)
             .fontSize(12)
-            .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+            .fontColor($r('app.color.text_placeholder'))
         }.alignItems(HorizontalAlign.Start).width('100%').margin({ top: 8 })
       } else {
         Text(this.positionRequired ? '该签到要求位置，请先选点后签到' : '该签到可不选位置，选点后将随签到提交')
           .fontSize(14)
-          .fontColor(this.positionRequired ? $r('sys.color.ohos_id_color_warning') :
-          $r('sys.color.ohos_id_color_text_secondary'))
+          .fontColor(this.positionRequired ? $r('app.color.warning_text') :
+          $r('app.color.secondary_text'))
           .margin({ top: 16, bottom: 4 })
           .width('100%')
       }

@@ -145,8 +145,8 @@ export struct facePicker {
       Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
         ForEach(this.signIdArray, (signId: number, index: number) => {
           Circle({ width: 8, height: 8 })
-            .fill(this.faceObjectIdArr[index] ? $r('sys.color.ohos_id_color_connected') :
-              $r('sys.color.ohos_id_color_warning'))
+            .fill(this.faceObjectIdArr[index] ? $r('app.color.selected') :
+              $r('app.color.warning_text'))
             .margin(4)
         })
       }
@@ -156,7 +156,7 @@ export struct facePicker {
       if (this.statusText) {
         Text(this.statusText)
           .fontSize(14)
-          .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+          .fontColor($r('app.color.secondary_text'))
           .margin({ top: 8, bottom: 8 })
       }
 
@@ -164,8 +164,8 @@ export struct facePicker {
         Button('自动获取默认人脸')
           .layoutWeight(1)
           .fontSize(14)
-          .fontColor($r('sys.color.ohos_id_color_text_primary_activated'))
-          .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
+          .fontColor($r('app.color.selected'))
+          .backgroundColor($r('app.color.primary_button'))
           .enabled(!this.isPreparing)
           .onClick(() => {
             this.useProfileFaces()
@@ -173,8 +173,8 @@ export struct facePicker {
         Button('从相册选择')
           .layoutWeight(1)
           .fontSize(14)
-          .fontColor($r('sys.color.ohos_id_color_text_primary_activated'))
-          .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
+          .fontColor($r('app.color.selected'))
+          .backgroundColor($r('app.color.primary_button'))
           .enabled(!this.isPreparing)
           .onClick(() => {
             this.pickFaces()
@@ -185,7 +185,7 @@ export struct facePicker {
     }
     .width('100%')
     .padding(16)
-    .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+    .backgroundColor($r('app.color.card_background'))
     .borderRadius(16)
   }
 }

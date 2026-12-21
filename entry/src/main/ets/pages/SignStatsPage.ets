@@ -88,7 +88,7 @@ struct SignStatsPage {
     if (kind === 'success') {
       return $r('app.color.signed')
     } else if (kind === 'already') {
-      return $r('app.color.beta_badge')
+      return $r('app.color.warning_text')
     }
     return $r('app.color.unsignable')
   }

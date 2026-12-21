@@ -60,7 +60,7 @@ struct UI {
   build() {
     Navigation(this.pathInfos) {
     }
-    .backgroundColor($r('sys.color.comp_background_secondary'))
+    .backgroundColor($r('app.color.list_item_bg'))
     .hideBackButton(true)
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM])
     .backgroundImageSize({ width: '100%', height: '100%' })

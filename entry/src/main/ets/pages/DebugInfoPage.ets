@@ -61,7 +61,7 @@ export default struct debug {
       Column({ space: 12 }) {
         Text('滑块验证码组件（demoMode 本地模拟：奇数轮演示校验成功，偶数轮演示失败回退手动）')
           .fontSize(12)
-          .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+          .fontColor($r('app.color.text_placeholder'))
           .width('100%')
 
         CaptchaComponent({
@@ -98,7 +98,7 @@ export default struct debug {
       Column() {
         Text('手势签到组件（3x3 绘制 → 校验 → onSignCode 回传手势码；校验需真实活动ID）')
           .fontSize(12)
-          .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+          .fontColor($r('app.color.text_placeholder'))
           .width('100%')
           .margin({ bottom: 12 })
 
@@ -124,7 +124,7 @@ export default struct debug {
       Column() {
         Text('签到码组件（4-8 位数字输入 → 校验 → onSignCode 回传；校验需真实活动ID）')
           .fontSize(12)
-          .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+          .fontColor($r('app.color.text_placeholder'))
           .width('100%')
           .margin({ bottom: 12 })
 
@@ -150,7 +150,7 @@ export default struct debug {
       Column() {
         Text('二维码位置选点卡片（读取要求位置 → 地图选点 → onPositionChange 回传 BD-09 坐标）')
           .fontSize(12)
-          .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+          .fontColor($r('app.color.text_placeholder'))
           .width('100%')
           .margin({ bottom: 12 })
 
@@ -191,7 +191,7 @@ export default struct debug {
           .width('100%')
           .height(40)
           .fontSize(13)
-          .backgroundColor($r('sys.color.ohos_id_color_text_field_sub_bg'))
+          .backgroundColor($r('app.color.text_field_bg'))
           .padding({ left: 16, right: 16 })
           .onChange((value: string) => {
             this.activityId = value;
@@ -225,13 +225,13 @@ export default struct debug {
         Column() {
           Text('操作日志')
             .fontSize(12)
-            .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+            .fontColor($r('app.color.text_placeholder'))
             .width('100%')
             .margin({ bottom: 4 })
           Scroll() {
             Text(this.opLog)
               .fontSize(12)
-              .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+              .fontColor($r('app.color.secondary_text'))
               .width('100%')
           }
           .constraintSize({ maxHeight: 120 })
@@ -243,7 +243,7 @@ export default struct debug {
       }
       .width('100%')
       .height('100%')
-      .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+      .backgroundColor($r('app.color.list_item_bg'))
     }
     .height('100%')
     .width('100%')

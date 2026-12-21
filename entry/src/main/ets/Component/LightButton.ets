@@ -7,7 +7,7 @@
 export struct LightButton {
   @Prop label: string = '';
   @Prop btnEnabled: boolean = true;
-  @Prop bgColor: Resource = $r('sys.color.ohos_id_color_button_normal');
+  @Prop bgColor: Resource = $r('app.color.primary_button');
   @Prop btnFontSize: number = 14;
   @Prop btnHeight: number = 40;
   onButton: () => void = () => {};

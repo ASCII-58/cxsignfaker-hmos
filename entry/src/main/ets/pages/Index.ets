@@ -238,7 +238,7 @@ struct UserInfoComponent {
             .padding(20).backgroundColor($r('app.color.card_background'))
             .borderRadius(16).shadow({ radius: 12, color: '#00000010', offsetY: 4 })
             Text(this.hostName).fontSize(20).fontWeight(FontWeight.Medium)
-              .margin({ top: 20 }).fontColor($r('sys.color.ohos_id_color_text_primary'))
+              .margin({ top: 20 }).fontColor($r('app.color.primary_text'))
           }
           .width('100%').alignItems(HorizontalAlign.Center).margin({ bottom: 40 })
           Button(this.shareLoading ? '准备中...' : '分享名片').width('90%').height(50)
@@ -259,9 +259,9 @@ struct UserInfoComponent {
             })
         } else {
           Column() {
-            LoadingProgress().width(60).height(60).color($r('sys.color.ohos_id_color_text_secondary'))
+            LoadingProgress().width(60).height(60).color($r('app.color.secondary_text'))
             Text('正在加载用户信息...').fontSize(16)
-              .fontColor($r('sys.color.ohos_id_color_text_secondary')).margin({ top: 20 })
+              .fontColor($r('app.color.secondary_text')).margin({ top: 20 })
           }
           .height(300).justifyContent(FlexAlign.Center)
         }
@@ -305,7 +305,7 @@ struct UserInfoComponent {
         }
         .width(40).height(40).borderRadius(20)
         .justifyContent(FlexAlign.Center)
-        .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
+        .backgroundColor($r('app.color.primary_button'))
         .scale({ x: this.iconPressed === 0 ? 0.85 : 1, y: this.iconPressed === 0 ? 0.85 : 1 })
         .animation({ duration: 300, curve: curves.interpolatingSpring(0, 1, 328, 28) })
         .visualEffect(new hdsEffect.HdsEffectBuilder()
@@ -327,7 +327,7 @@ struct UserInfoComponent {
         }
         .width(40).height(40).borderRadius(20)
         .justifyContent(FlexAlign.Center)
-        .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
+        .backgroundColor($r('app.color.primary_button'))
         .scale({ x: this.iconPressed === 1 ? 0.85 : 1, y: this.iconPressed === 1 ? 0.85 : 1 })
         .animation({ duration: 300, curve: curves.interpolatingSpring(0, 1, 328, 28) })
         .visualEffect(new hdsEffect.HdsEffectBuilder()
@@ -349,7 +349,7 @@ struct UserInfoComponent {
         }
         .width(40).height(40).borderRadius(20)
         .justifyContent(FlexAlign.Center)
-        .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
+        .backgroundColor($r('app.color.primary_button'))
         .scale({ x: this.iconPressed === 2 ? 0.85 : 1, y: this.iconPressed === 2 ? 0.85 : 1 })
         .animation({ duration: 300, curve: curves.interpolatingSpring(0, 1, 328, 28) })
         .visualEffect(new hdsEffect.HdsEffectBuilder()
@@ -707,8 +707,8 @@ export default struct HomePage {
       if (this.currentIndex === 0) {
         Search({ placeholder: '搜索课程...' })
           .layoutWeight(1).height(40).margin({ left: 16 }).borderRadius(20)
-          .backgroundColor($r('sys.color.ohos_id_color_component_normal'))
-          .placeholderColor($r('sys.color.ohos_id_color_text_secondary'))
+          .backgroundColor($r('app.color.text_field_bg'))
+          .placeholderColor($r('app.color.secondary_text'))
           .geometryTransition('SEARCH_ONE_SHOT_DEMO_TRANSITION_ID', { follow: true })
           .shadow({ radius: 6, color: '#00000020', offsetX: 0, offsetY: 2 })
           .onTouch((event: TouchEvent) => { if (event.type === TouchType.Up) this.showSearchPage(); })
@@ -758,7 +758,7 @@ export default struct HomePage {
           Column().height(this.naviIndicatorHeight + 56)
         }.width('100%')
       }
-      .divider({ strokeWidth: 0.5, color: $r('sys.color.comp_divider'), startMargin: 72, endMargin: 16 })
+      .divider({ strokeWidth: 0.5, color: $r('app.color.input_padding'), startMargin: 72, endMargin: 16 })
       .width('100%').height('100%').scrollBar(BarState.Off) // 高度占满:课程未加载/数量过少时列表不收缩居中
     }
     .height('100%').width('100%')
@@ -793,7 +793,7 @@ export default struct HomePage {
                 }.width('100%')
               }, (item: UserDataAndId) => item.id.toString())
             }
-            .divider({ strokeWidth: 0.5, color: $r('sys.color.comp_divider'), startMargin: 72, endMargin: 16 })
+            .divider({ strokeWidth: 0.5, color: $r('app.color.input_padding'), startMargin: 72, endMargin: 16 })
             .scrollBar(BarState.Auto)
             .width('100%').height(240)
             .position({ x: 0, y: 52 })
@@ -835,7 +835,7 @@ export default struct HomePage {
         .backgroundColor($r('app.color.card_background'))
         .bindSheet($$this.locationsSheetVisible, this.LocationsSheetBuilder, {
           height: SheetSize.LARGE,
-          backgroundColor: $r('sys.color.ohos_id_color_sub_background'),
+          backgroundColor: $r('app.color.list_item_bg'),
           // 系统右上角 ✕ 会压住组件自绘的关闭按钮，改用按钮/下拉关闭
           showClose: false
         })
@@ -847,11 +847,11 @@ export default struct HomePage {
             Row() {
               Text('使用时长')
                 .fontSize(16)
-                .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                .fontColor($r('app.color.primary_text'))
               Blank()
               Text(this.installInfo)
                 .fontSize(14)
-                .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+                .fontColor($r('app.color.secondary_text'))
             }
             .width('100%').padding(12)
           }
@@ -865,7 +865,7 @@ export default struct HomePage {
       .width('100%').height('100%')
       .bindSheet($$this.loginSheetVisible, this.loginSheetContent, {
         height: 'auto', detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-        backgroundColor: $r('sys.color.ohos_id_color_sub_background')
+        backgroundColor: $r('app.color.list_item_bg')
       })
     }
     .tabBar(this.TabBarItem(1, $r('app.string.user'), $r('sys.symbol.person')))

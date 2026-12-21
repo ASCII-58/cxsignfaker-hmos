@@ -151,9 +151,9 @@ export struct SignPage {
       if (this.savedLocations.length === 0) {
         Column() {
           Text('暂无收藏位置')
-            .fontSize(16).fontColor($r('sys.color.ohos_id_color_text_secondary'))
+            .fontSize(16).fontColor($r('app.color.secondary_text'))
           Text('可在「用户中心 → 管理收藏的位置」中添加')
-            .fontSize(13).fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+            .fontSize(13).fontColor($r('app.color.text_placeholder'))
             .margin({ top: 8 })
         }
         .width('100%')
@@ -165,22 +165,22 @@ export struct SignPage {
               Column() {
                 Text(loc.note !== '' ? loc.note : loc.address)
                   .fontSize(16).fontWeight(FontWeight.Medium)
-                  .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                  .fontColor($r('app.color.primary_text'))
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                 Text(loc.address)
-                  .fontSize(12).fontColor($r('sys.color.ohos_id_color_text_secondary'))
+                  .fontSize(12).fontColor($r('app.color.secondary_text'))
                   .maxLines(2)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .margin({ top: 3 })
                 Text(`经度 ${ChaoxingUtils.parseStoredCoord(loc.longitude).toFixed(6)}  纬度 ${ChaoxingUtils.parseStoredCoord(loc.latitude).toFixed(6)}`)
-                  .fontSize(11).fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+                  .fontSize(11).fontColor($r('app.color.text_placeholder'))
                   .margin({ top: 3 })
               }
               .alignItems(HorizontalAlign.Start)
               .width('100%')
               .padding(12)
-              .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+              .backgroundColor($r('app.color.card_background'))
               .borderRadius(12)
             }
             .onClick(() => {
@@ -284,21 +284,21 @@ export struct SignPage {
         Text('签到用户')
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
-          .fontColor($r('sys.color.ohos_id_color_text_primary'))
+          .fontColor($r('app.color.primary_text'))
           .layoutWeight(1)
 
         Button('选择用户')
           .fontSize(13)
           .height(32)
           .borderRadius(16)
-          .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
-          .fontColor($r('sys.color.ohos_id_color_text_primary'))
+          .backgroundColor($r('app.color.primary_button'))
+          .fontColor($r('app.color.primary_text'))
           .onClick(() => {
             this.otherUserDialogIsShow = true
           })
           .bindSheet($$this.otherUserDialogIsShow, this.otherUserMenu, {
             title: { title: $r('app.string.other_user') },
-            backgroundColor: $r('sys.color.ohos_id_color_dialog_bg'),
+            backgroundColor: $r('app.color.dialog'),
             detents: [SheetSize.MEDIUM, SheetSize.LARGE]
           })
       }
@@ -308,7 +308,7 @@ export struct SignPage {
       if (this.signIdArray.length === 0) {
         Text('请选择至少一个用户进行签到')
           .fontSize(14)
-          .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+          .fontColor($r('app.color.secondary_text'))
           .padding({ top: 8, bottom: 4 })
       } else {
         Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap }) {
@@ -316,10 +316,10 @@ export struct SignPage {
             Row() {
               Text(user.uname)
                 .fontSize(13)
-                .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                .fontColor($r('app.color.primary_text'))
               Image($r('sys.media.ohos_ic_public_close')) .draggable(false)
                 .width(14).height(14)
-                .fillColor($r('sys.color.ohos_id_color_text_tertiary'))
+                .fillColor($r('app.color.text_placeholder'))
                 .margin({ left: 4 })
             }
             .padding({
@@ -328,7 +328,7 @@ export struct SignPage {
               top: 5,
               bottom: 5
             })
-            .backgroundColor($r('sys.color.ohos_id_color_emphasize', 0.1))
+            .backgroundColor($r('app.color.accent_soft_bg'))
             .borderRadius(14)
             .margin({ right: 8, bottom: 6 })
             .onClick(() => {
@@ -340,7 +340,7 @@ export struct SignPage {
     }
     .padding(14)
     .width('100%')
-    .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+    .backgroundColor($r('app.color.card_background'))
     .borderRadius(14)
     .margin({ left: 16, right: 16, bottom: 12 })
   }
@@ -352,7 +352,7 @@ export struct SignPage {
         Text('要求位置')
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
-          .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+          .fontColor($r('app.color.secondary_text'))
           .width('100%')
       }
       .width('100%')
@@ -362,16 +362,16 @@ export struct SignPage {
         Text(this.DestinationLocationName)
           .layoutWeight(1)
           .fontSize(16)
-          .fontColor($r('sys.color.ohos_id_color_text_primary'))
+          .fontColor($r('app.color.primary_text'))
           .maxLines(3)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         // 不设置 copyOption：一旦可选中，Text 会吞掉点击手势导致复制失效/误触文字选择
       }
       .width('100%')
       .padding(12)
-      .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+      .backgroundColor($r('app.color.card_background'))
       .borderRadius(10)
-      .border({ width: 1, color: $r('sys.color.comp_divider') })
+      .border({ width: 1, color: $r('app.color.input_padding') })
       .onClick(() => {
         if (this.DestinationLocationName !== '获取中...' && this.DestinationLocationName !== '该签到无要求位置') {
           ChaoxingUtils.copyText(this.DestinationLocationName)
@@ -381,18 +381,18 @@ export struct SignPage {
       if (this.commonQueryParams.address) {
         Column() {
           Text(`已选: ${this.commonQueryParams.address}`)
-            .fontSize(13).fontColor($r('sys.color.ohos_id_color_text_primary')).margin({ top: 10 })
+            .fontSize(13).fontColor($r('app.color.primary_text')).margin({ top: 10 })
           Row({ space: 12 }) {
             Text(`经度 ${this.commonQueryParams.longitude.substring(0, 10)}`)
-              .fontSize(11).fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+              .fontSize(11).fontColor($r('app.color.text_placeholder'))
             Text(`纬度 ${this.commonQueryParams.latitude.substring(0, 10)}`)
-              .fontSize(11).fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+              .fontSize(11).fontColor($r('app.color.text_placeholder'))
           }.margin({ top: 4 })
         }.alignItems(HorizontalAlign.Start).width('100%')
       } else {
         Text('请点击下方按钮选择位置')
           .fontSize(13)
-          .fontColor($r('sys.color.ohos_id_color_warning'))
+          .fontColor($r('app.color.warning_text'))
           .margin({ top: 12, bottom: 6 })
           .width('100%')
       }
@@ -442,7 +442,7 @@ export struct SignPage {
             .fontSize(13)
             .height(36)
             .borderRadius(18)
-            .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
+            .backgroundColor($r('app.color.primary_button'))
             .fontColor($r('app.color.class_button'))
             .enabled(!this.gpsLocating)
             .onClick(() => {
@@ -454,14 +454,14 @@ export struct SignPage {
           .fontSize(13)
           .height(36)
           .borderRadius(18)
-          .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
-          .fontColor($r('sys.color.ohos_id_color_text_primary'))
+          .backgroundColor($r('app.color.primary_button'))
+          .fontColor($r('app.color.primary_text'))
           .onClick(() => {
             this.openSavedLocationPicker()
           })
           .bindSheet($$this.locationPickerShow, this.SavedLocationPickerBuilder, {
             title: { title: '选择收藏位置' },
-            backgroundColor: $r('sys.color.ohos_id_color_dialog_bg'),
+            backgroundColor: $r('app.color.dialog'),
             detents: [SheetSize.MEDIUM, SheetSize.LARGE]
           })
       }
@@ -470,7 +470,7 @@ export struct SignPage {
     }
     .padding(14)
     .width('100%')
-    .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+    .backgroundColor($r('app.color.card_background'))
     .borderRadius(14)
   }
 
@@ -499,7 +499,7 @@ export struct SignPage {
       } else {
         Text('加载用户信息中...')
           .fontSize(14)
-          .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+          .fontColor($r('app.color.secondary_text'))
           .margin(20)
       }
     }
@@ -520,7 +520,7 @@ export struct SignPage {
       } else {
         Text('加载用户信息中...')
           .fontSize(14)
-          .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+          .fontColor($r('app.color.secondary_text'))
           .margin(20)
       }
     }
@@ -580,7 +580,7 @@ export struct SignPage {
               Text('签到详情')
                 .fontSize(24)
                 .fontWeight(FontWeight.Bold)
-                .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                .fontColor($r('app.color.primary_text'))
                 .padding({ left: 16, top: 20, bottom: 16 })
               Blank()
             }.width('100%')
@@ -614,7 +614,7 @@ export struct SignPage {
                 Column() {
                   Text('点击下方按钮直接签到')
                     .fontSize(16)
-                    .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+                    .fontColor($r('app.color.secondary_text'))
                 }
                 .alignItems(HorizontalAlign.Start)
                 .padding({ top: 12, left: 16 })
@@ -641,7 +641,7 @@ export struct SignPage {
               .margin({ left: 16, right: 16 })
             } else {
               Text('未支持的签到类型')
-                .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+                .fontColor($r('app.color.text_placeholder'))
                 .padding(32)
             }
           }
@@ -685,13 +685,13 @@ export struct SignPage {
           }
           .width('100%')
           .padding({ top: 8, bottom: 16 })
-          .backgroundColor($r('sys.color.ohos_id_color_background'))
+          .backgroundColor($r('app.color.page_background'))
         }
         .height('100%')
-        .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+        .backgroundColor($r('app.color.list_item_bg'))
         .bindSheet($$this.captchaSheetShow, this.CaptchaSheetBuilder, {
           title: { title: '签到验证码' },
-          backgroundColor: $r('sys.color.ohos_id_color_dialog_bg'),
+          backgroundColor: $r('app.color.dialog'),
           detents: [SheetSize.MEDIUM, SheetSize.LARGE],
           onWillDismiss: (dismissAction: DismissSheetAction) => {
             // 用户点 ✕/蒙层/下拉关闭弹层时视为跳过该用户,否则 captchaResolver 永不回调,签到流程会挂起
@@ -709,13 +709,13 @@ export struct SignPage {
         .height('100%')
       } else {
         Column() {
-          Text('参数加载失败').fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+          Text('参数加载失败').fontColor($r('app.color.text_placeholder'))
         }.justifyContent(FlexAlign.Center).height('100%')
       }
     }
     .hideTitleBar(false)
     .title('签到', {
-      backgroundColor: $r('sys.color.ohos_id_color_background')
+      backgroundColor: $r('app.color.page_background')
     })
     .onAppear(() => {
       this.initPageData(); // 统一数据初始化入口
@@ -1011,8 +1011,9 @@ export struct SignPage {
           // 新版扫码器：按收集顺序与勾选顺序一一绑定，缺码的用户记为未处理
           encForUser = collectedEncs[i] || ''
           if (!encForUser) {
-            this.recordOutcome(hashTable,
-              { kind: 'skipped', message: '未收集到该用户的签到码', needCaptcha: false }, label, 'sign')
+            await this.recordOutcome(hashTable,
+              { kind: 'skipped', message: '未收集到该用户的签到码', needCaptcha: false }, label, 'sign',
+              '', targetIds[i] === 0)
             continue
           }
         } else {
@@ -1022,15 +1023,17 @@ export struct SignPage {
             // 用户取消或扫码器不可用：为当前及剩余用户补记结果后中断，避免结果对话框静默缺人
             for (let j = i; j < targetIds.length; j++) {
               const restLabel = targetIds[j] === 0 ? '主用户' : `用户${targetIds[j]}`
-              this.recordOutcome(hashTable,
-                { kind: 'skipped', message: '已取消扫码，未签到', needCaptcha: false }, restLabel, 'sign')
+              await this.recordOutcome(hashTable,
+                { kind: 'skipped', message: '已取消扫码，未签到', needCaptcha: false }, restLabel, 'sign',
+                '', targetIds[j] === 0)
             }
             break
           }
           if (scan.status === 'format') {
             promptAction.showToast({ message: '二维码内容缺少 enc，已跳过该用户', duration: 2000 })
-            this.recordOutcome(hashTable,
-              { kind: 'error', message: '二维码内容缺少 enc', needCaptcha: false }, label, 'sign')
+            await this.recordOutcome(hashTable,
+              { kind: 'error', message: '二维码内容缺少 enc', needCaptcha: false }, label, 'sign',
+              '', targetIds[i] === 0)
             continue
           }
           encForUser = scan.enc
@@ -1174,7 +1177,7 @@ export struct SignPage {
       try {
         const snapshot = ChaoxingCookieJar.snapshot(cookieSessionKey(userInfo.cookies))
         if (snapshot) {
-          await DatabaseManager.getInstance().updateUser(userInfo.id, { cookies: snapshot }, userInfo.id === 0)
+          await DatabaseManager.getInstance().updateUser(userInfo.id, { cookies: snapshot }, userInfo.isHost)
         }
       } catch (e) {
         hilog.error(DOMAIN, TAG, `Persist merged cookies failed: ${(e as Error).message}`)
@@ -1185,7 +1188,8 @@ export struct SignPage {
       if (outcome.kind === 'faceFail') {
         outcome = { kind: 'face', message: outcome.message, needCaptcha: false }
       }
-      this.recordOutcome(map, outcome, loginInfo.uname, 'sign', uidForSign)
+      await this.recordOutcome(map, outcome, loginInfo.uname, 'sign', uidForSign, userInfo.isHost,
+        this.ifPhoto ? 'photo' : '')
       return outcome
     }
 
@@ -1371,22 +1375,31 @@ export struct SignPage {
     const hashTable = new Map<string, string[]>()
     const targetIds = this.signIdArray.slice()
     for (let i = 0; i < targetIds.length; i++) {
-      const label = targetIds[i] === 0 ? '主用户' : `用户${targetIds[i]}`
+      let label = targetIds[i] === 0 ? '主用户' : `用户${targetIds[i]}`
+      let signUid = ''
+      let isHost = targetIds[i] === 0
       try {
         const userInfo = await this.requireUser(targetIds[i])
+        isHost = userInfo.isHost
+        const loginInfo = await loginFunction.getUserInfo(userInfo.cookies)
+        if (loginInfo.uname) {
+          label = loginInfo.uname
+        }
+        signUid = loginInfo.puid ? loginInfo.puid : userInfo.uid.toString()
         const info = await Sign.GetSignInfo(userInfo.cookies, this.activityInfo?.ActivityId || '')
         if (info.signOutId <= 0) {
-          this.recordOutcome(hashTable, { kind: 'none', message: '该用户无可用签退', needCaptcha: false },
-            label, 'signout', userInfo.uid.toString())
+          await this.recordOutcome(hashTable, { kind: 'none', message: '该用户无可用签退', needCaptcha: false },
+            label, 'signout', signUid, isHost)
         } else {
           await Sign.DoSignOut(userInfo.cookies, info.signInId, info.signOutId)
-          this.recordOutcome(hashTable, { kind: 'success', message: '签退成功', needCaptcha: false },
-            label, 'signout', userInfo.uid.toString())
+          await this.recordOutcome(hashTable, { kind: 'success', message: '签退成功', needCaptcha: false },
+            label, 'signout', signUid, isHost)
         }
       } catch (e) {
         hilog.error(DOMAIN, TAG, `User ${targetIds[i]} sign out error`, e)
-        this.recordOutcome(hashTable,
-          { kind: 'error', message: `签退失败: ${(e as Error).message}`, needCaptcha: false }, label, 'signout')
+        await this.recordOutcome(hashTable,
+          { kind: 'error', message: `签退失败: ${(e as Error).message}`, needCaptcha: false },
+          label, 'signout', signUid, isHost)
       }
       if (i < targetIds.length - 1) {
         await new Promise<void>((resolve) => setTimeout(resolve, Sign.NEXT_SIGN_INTERVAL_MS))
@@ -1433,21 +1446,22 @@ export struct SignPage {
    * 按用户名聚合同类签到结果（key = kind|message），并写入本地签到统计
    * @param action 'sign' = 签到 | 'signout' = 签退（统计记录的操作类型）
    */
-  private recordOutcome(map: Map<string, string[]>, outcome: SignOutcome, uname: string,
-    action: string = 'sign', uid: string = '') {
+  private async recordOutcome(map: Map<string, string[]>, outcome: SignOutcome, uname: string,
+    action: string = 'sign', uid: string = '', isHost: boolean = false, subtype: string = '') {
     const key = `${outcome.kind}|${outcome.message}`
     if (map.has(key)) {
       map.get(key)!.push(uname)
     } else {
       map.set(key, [uname])
     }
-    this.logSignRecord(outcome, uname, action, uid)
+    await this.logSignRecord(outcome, uname, action, uid, isHost, subtype)
   }
 
   /**
    * 签到统计只落本地库（详细记录不上传；排行榜由启动时/手动的每日聚合上报负责）
    */
-  private logSignRecord(outcome: SignOutcome, uname: string, action: string, uid: string = '') {
+  private async logSignRecord(outcome: SignOutcome, uname: string, action: string, uid: string = '',
+    isHost: boolean = false, subtype: string = '') {
     const record: SignRecordData = {
       uname: uname,
       activityId: this.activityInfo?.ActivityId || '',
@@ -1455,11 +1469,19 @@ export struct SignPage {
       signType: this.activityInfo?.signType || '',
       action: action,
       kind: outcome.kind,
-      message: outcome.message
+      message: outcome.message,
+      uid: uid,
+      isHost: isHost,
+      subtype: subtype
     }
-    DatabaseManager.getInstance().insertSignRecord(record).catch((e: Error) => {
-      hilog.error(DOMAIN, TAG, `Failed to log sign record: ${e.message}`)
-    })
+    try {
+      const result = await DatabaseManager.getInstance().insertSignRecord(record)
+      if (result !== 1) {
+        hilog.error(DOMAIN, TAG, 'Failed to log sign record: insert returned 0')
+      }
+    } catch (e) {
+      hilog.error(DOMAIN, TAG, `Failed to log sign record: ${(e as Error).message}`)
+    }
   }
 
   /**

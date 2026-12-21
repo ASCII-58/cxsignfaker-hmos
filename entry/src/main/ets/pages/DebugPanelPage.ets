@@ -40,7 +40,7 @@ struct DebugPanelPage {
             .type(InputType.Password)
             .enterKeyType(EnterKeyType.Done)
             .width('80%').height(50)
-            .backgroundColor($r('sys.color.ohos_id_color_text_field_sub_bg'))
+            .backgroundColor($r('app.color.text_field_bg'))
             .borderRadius(12)
             .margin({ bottom: 20 })
             .onSubmit(() => { this.confirmPwd() })
@@ -54,7 +54,7 @@ struct DebugPanelPage {
         .width('100%').height('100%')
         .justifyContent(FlexAlign.Center)
         .alignItems(HorizontalAlign.Center)
-        .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+        .backgroundColor($r('app.color.list_item_bg'))
       }
     }
     .height('100%')

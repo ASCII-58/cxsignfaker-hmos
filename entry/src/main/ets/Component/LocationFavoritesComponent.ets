@@ -545,12 +545,12 @@ export struct LocationFavoritesComponent {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+    .backgroundColor($r('app.color.list_item_bg'))
     .borderRadius({ topLeft: 20, topRight: 20 })
     .bindSheet($$this.manageVisible, this.ManageSheet(), {
       height: 420,
       showClose: false,
-      backgroundColor: $r('sys.color.ohos_id_color_sub_background')
+      backgroundColor: $r('app.color.list_item_bg')
     })
     .onAppear(() => {
       this.loadLocations()

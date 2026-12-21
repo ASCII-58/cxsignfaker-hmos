@@ -345,8 +345,8 @@ export struct DebugPage {
         Button('重置演示')
           .layoutWeight(1)
           .fontSize(14)
-          .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
-          .fontColor($r('sys.color.ohos_id_color_text_primary'))
+          .backgroundColor($r('app.color.primary_button'))
+          .fontColor($r('app.color.primary_text'))
           .onClick(() => {
             this.demoSession = 1
             this.demoLog = '已重置为演示用户1'
@@ -357,7 +357,7 @@ export struct DebugPage {
 
       Text('说明：演示模式全程本地模拟，不访问网络；奇数会话演示模型校验成功，偶数会话演示失败回退手动。')
         .fontSize(11)
-        .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+        .fontColor($r('app.color.text_placeholder'))
         .width('100%')
         .padding({ left: 16, right: 16 })
     }
@@ -669,7 +669,7 @@ export struct DebugPage {
           Column() {
             Text('签名状态')
               .fontSize(14)
-              .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+              .fontColor($r('app.color.secondary_text'))
               .width('100%')
               .margin({ bottom: 8, left: 4 })
 
@@ -677,11 +677,11 @@ export struct DebugPage {
               Row() {
                 Text(this.dbInfo !== '' ? this.dbInfo : '加载中...')
                   .fontSize(14)
-                  .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+                  .fontColor($r('app.color.secondary_text'))
               }
               .width('100%').padding(12)
             }
-            .backgroundColor($r('sys.color.ohos_id_color_list_card_bg'))
+            .backgroundColor($r('app.color.card_background'))
             .borderRadius(16)
           }
         }
@@ -690,14 +690,14 @@ export struct DebugPage {
           Column() {
             Text('调试操作')
               .fontSize(14)
-              .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+              .fontColor($r('app.color.secondary_text'))
               .width('100%')
               .margin({ bottom: 8, left: 4 })
 
             if (this.crashReportStatus !== '') {
               Text(`崩溃上报：${this.crashReportStatus}`)
                 .fontSize(12)
-                .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+                .fontColor($r('app.color.secondary_text'))
                 .width('100%')
                 .margin({ bottom: 8, left: 4 })
             }
@@ -706,91 +706,91 @@ export struct DebugPage {
               Row() {
                 Text('重置签名状态')
                   .fontSize(16)
-                  .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                  .fontColor($r('app.color.primary_text'))
                 Blank()
                 Image($r('app.media.arrow_right')) .draggable(false)
                   .width(16).height(16)
-                  .fillColor($r('sys.color.ohos_id_color_text_tertiary'))
+                  .fillColor($r('app.color.text_placeholder'))
               }
               .width('100%').padding(12)
               .onClick(() => { this.resetSignState() })
 
               Divider()
-                .color($r('sys.color.ohos_id_color_list_separator'))
+                .color($r('app.color.input_padding'))
                 .margin({ left: 12, right: 12 })
 
               Row() {
                 Text('设11个月前签名（触发备份提醒）')
                   .fontSize(14)
-                  .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                  .fontColor($r('app.color.primary_text'))
                 Blank()
                 Image($r('app.media.arrow_right')) .draggable(false)
                   .width(16).height(16)
-                  .fillColor($r('sys.color.ohos_id_color_text_tertiary'))
+                  .fillColor($r('app.color.text_placeholder'))
               }
               .width('100%').padding(12)
               .onClick(() => { this.setSignTimeToTriggerReminder() })
 
               Divider()
-                .color($r('sys.color.ohos_id_color_list_separator'))
+                .color($r('app.color.input_padding'))
                 .margin({ left: 12, right: 12 })
 
               Row() {
                 Text('设过期签名（12个月前）')
                   .fontSize(14)
-                  .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                  .fontColor($r('app.color.primary_text'))
                 Blank()
                 Image($r('app.media.arrow_right')) .draggable(false)
                   .width(16).height(16)
-                  .fillColor($r('sys.color.ohos_id_color_text_tertiary'))
+                  .fillColor($r('app.color.text_placeholder'))
               }
               .width('100%').padding(12)
               .onClick(() => { this.setSignTimeExpired() })
 
               Divider()
-                .color($r('sys.color.ohos_id_color_list_separator'))
+                .color($r('app.color.input_padding'))
                 .margin({ left: 12, right: 12 })
 
               Row() {
                 Text('设1天前签名')
                   .fontSize(14)
-                  .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                  .fontColor($r('app.color.primary_text'))
                 Blank()
                 Image($r('app.media.arrow_right')) .draggable(false)
                   .width(16).height(16)
-                  .fillColor($r('sys.color.ohos_id_color_text_tertiary'))
+                  .fillColor($r('app.color.text_placeholder'))
               }
               .width('100%').padding(12)
               .onClick(() => { this.setSignDaysAgo(1) })
 
               Divider()
-                .color($r('sys.color.ohos_id_color_list_separator'))
+                .color($r('app.color.input_padding'))
                 .margin({ left: 12, right: 12 })
 
               Row() {
                 Text('设365天前签名')
                   .fontSize(14)
-                  .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                  .fontColor($r('app.color.primary_text'))
                 Blank()
                 Image($r('app.media.arrow_right')) .draggable(false)
                   .width(16).height(16)
-                  .fillColor($r('sys.color.ohos_id_color_text_tertiary'))
+                  .fillColor($r('app.color.text_placeholder'))
               }
               .width('100%').padding(12)
               .onClick(() => { this.setSignDaysAgo(365) })
 
               Divider()
-                .color($r('sys.color.ohos_id_color_list_separator'))
+                .color($r('app.color.input_padding'))
                 .margin({ left: 12, right: 12 })
 
               Row() {
                 Text('模拟崩溃（验证邮件上报，重启后发送）')
                   .fontSize(14)
-                  .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                  .fontColor($r('app.color.primary_text'))
                 Blank()
                 Image($r('app.media.arrow_right')) .draggable(false)
                   .width(16).height(16)
-                  .fillColor($r('sys.color.ohos_id_color_text_tertiary'))
+                  .fillColor($r('app.color.text_placeholder'))
               }
               .width('100%').padding(12)
               .onClick(() => {
@@ -799,13 +799,13 @@ export struct DebugPage {
               })
 
               Divider()
-                .color($r('sys.color.ohos_id_color_list_separator'))
+                .color($r('app.color.input_padding'))
                 .margin({ left: 12, right: 12 })
 
               Row() {
                 Text('发送测试报告（不崩溃，直接验证上报链路）')
                   .fontSize(14)
-                  .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                  .fontColor($r('app.color.primary_text'))
                 Blank()
                 Button(this.crashSending ? '发送中' : '发送')
                   .fontSize(13)
@@ -815,12 +815,12 @@ export struct DebugPage {
               }
               .width('100%').padding(12)
             }
-            .backgroundColor($r('sys.color.ohos_id_color_list_card_bg'))
+            .backgroundColor($r('app.color.card_background'))
             .borderRadius(16)
 
             Text(this.crashSendLog)
               .fontSize(12)
-              .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+              .fontColor($r('app.color.text_placeholder'))
               .width('100%')
               .margin({ top: 6, left: 4 })
           }
@@ -835,7 +835,7 @@ export struct DebugPage {
           Column() {
             Text('滑块检测测试（MindSpore Lite）')
               .fontSize(14)
-              .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+              .fontColor($r('app.color.secondary_text'))
               .width('100%')
               .margin({ bottom: 8, left: 4 })
 
@@ -856,17 +856,17 @@ export struct DebugPage {
               if (this.onnxStatus !== '') {
                 Text(this.onnxStatus)
                   .fontSize(12)
-                  .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+                  .fontColor($r('app.color.text_placeholder'))
                   .width('100%').padding({ left: 12, right: 12, bottom: 4 })
               }
               if (this.onnxResult !== '') {
                 Text(this.onnxResult)
                   .fontSize(13)
-                  .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+                  .fontColor($r('app.color.secondary_text'))
                   .width('100%').padding({ left: 12, right: 12, bottom: 12 })
               }
             }
-            .backgroundColor($r('sys.color.ohos_id_color_list_card_bg'))
+            .backgroundColor($r('app.color.card_background'))
             .borderRadius(16)
           }
         }
@@ -876,7 +876,7 @@ export struct DebugPage {
           Column() {
             Text('实验性功能')
               .fontSize(14)
-              .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+              .fontColor($r('app.color.secondary_text'))
               .width('100%')
               .margin({ bottom: 8, left: 4 })
 
@@ -885,10 +885,10 @@ export struct DebugPage {
                 Column({ space: 3 }) {
                   Text('新版扫码器')
                     .fontSize(16)
-                    .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                    .fontColor($r('app.color.primary_text'))
                   Text('应用内相机连续扫码，一次扫完全部用户的码；关闭则沿用系统扫码页')
                     .fontSize(11)
-                    .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+                    .fontColor($r('app.color.secondary_text'))
                     .maxLines(2)
                 }
                 .alignItems(HorizontalAlign.Start)
@@ -907,7 +907,7 @@ export struct DebugPage {
               .width('100%').padding(12)
 
               Divider()
-                .color($r('sys.color.ohos_id_color_list_separator'))
+                .color($r('app.color.input_padding'))
                 .margin({ left: 12, right: 12 })
 
               Row() {
@@ -915,7 +915,7 @@ export struct DebugPage {
                   Row({ space: 6 }) {
                     Text('模型自动验证')
                       .fontSize(16)
-                      .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                      .fontColor($r('app.color.primary_text'))
                     Text('Beta')
                       .fontSize(10)
                       .fontColor(Color.White)
@@ -925,7 +925,7 @@ export struct DebugPage {
                   }
                   Text('使用本地模型自动完成滑块验证码')
                     .fontSize(11)
-                    .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+                    .fontColor($r('app.color.secondary_text'))
                 }
                 .alignItems(HorizontalAlign.Start)
                 .layoutWeight(1)
@@ -942,17 +942,17 @@ export struct DebugPage {
               .width('100%').padding(12)
 
               Divider()
-                .color($r('sys.color.ohos_id_color_list_separator'))
+                .color($r('app.color.input_padding'))
                 .margin({ left: 12, right: 12 })
 
               Row() {
                 Column({ space: 3 }) {
                   Text('扫码面板预览')
                     .fontSize(16)
-                    .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                    .fontColor($r('app.color.primary_text'))
                   Text('真实调用相机，验证界面与识别（不需要选择用户）')
                     .fontSize(11)
-                    .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+                    .fontColor($r('app.color.secondary_text'))
                 }
                 .alignItems(HorizontalAlign.Start)
                 .layoutWeight(1)
@@ -968,11 +968,11 @@ export struct DebugPage {
 
               Text(this.scanDemoLog)
                 .fontSize(11)
-                .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+                .fontColor($r('app.color.text_placeholder'))
                 .width('100%')
                 .padding({ left: 12, right: 12, bottom: 12 })
             }
-            .backgroundColor($r('sys.color.ohos_id_color_list_card_bg'))
+            .backgroundColor($r('app.color.card_background'))
             .borderRadius(16)
           }
         }
@@ -981,7 +981,7 @@ export struct DebugPage {
           Column() {
             Text('验证码弹窗演示')
               .fontSize(14)
-              .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+              .fontColor($r('app.color.secondary_text'))
               .width('100%')
               .margin({ bottom: 8, left: 4 })
 
@@ -989,7 +989,7 @@ export struct DebugPage {
               Row() {
                 Text('多用户弹层复用 + 模型状态文案（本地模拟）')
                   .fontSize(16)
-                  .fontColor($r('sys.color.ohos_id_color_text_primary'))
+                  .fontColor($r('app.color.primary_text'))
                 Blank()
                 Button('打开演示弹窗')
                   .fontSize(14)
@@ -1000,10 +1000,10 @@ export struct DebugPage {
 
               Text(this.demoLog)
                 .fontSize(12)
-                .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+                .fontColor($r('app.color.text_placeholder'))
                 .width('100%').padding({ left: 12, right: 12, bottom: 12 })
             }
-            .backgroundColor($r('sys.color.ohos_id_color_list_card_bg'))
+            .backgroundColor($r('app.color.card_background'))
             .borderRadius(16)
           }
         }
@@ -1012,7 +1012,7 @@ export struct DebugPage {
           Column() {
             Text('签到验证（本地校验）')
               .fontSize(14)
-              .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+              .fontColor($r('app.color.secondary_text'))
               .width('100%')
               .margin({ bottom: 8, left: 4 })
 
@@ -1021,7 +1021,7 @@ export struct DebugPage {
                 .width('100%')
                 .height(40)
                 .fontSize(13)
-                .backgroundColor($r('sys.color.ohos_id_color_text_field_sub_bg'))
+                .backgroundColor($r('app.color.text_field_bg'))
 
               Row({ space: 8 }) {
                 Button('签到结果解析')
@@ -1049,18 +1049,18 @@ export struct DebugPage {
 
               Text('说明：全部本地计算，不访问网络。clientId 选填，填入后可校验解密与 signToken 签名；滑块模型检测见上方独立卡片。')
                 .fontSize(11)
-                .fontColor($r('sys.color.ohos_id_color_text_tertiary'))
+                .fontColor($r('app.color.text_placeholder'))
                 .width('100%')
 
               Text(this.testLog)
                 .fontSize(12)
-                .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+                .fontColor($r('app.color.secondary_text'))
                 .width('100%')
                 .padding(8)
                 .borderRadius(8)
-                .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+                .backgroundColor($r('app.color.list_item_bg'))
             }
-            .backgroundColor($r('sys.color.ohos_id_color_list_card_bg'))
+            .backgroundColor($r('app.color.card_background'))
             .borderRadius(16)
             .padding(12)
           }
@@ -1261,11 +1261,11 @@ export struct DebugPage {
       .padding({ left: 16, right: 16 })
     }
     .width('100%').height('100%')
-    .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+    .backgroundColor($r('app.color.list_item_bg'))
     .borderRadius({ topLeft: 20, topRight: 20 })
     .bindSheet($$this.captchaDemoShow, this.CaptchaDemoSheetBuilder, {
       title: { title: '验证码弹窗演示' },
-      backgroundColor: $r('sys.color.ohos_id_color_dialog_bg'),
+      backgroundColor: $r('app.color.dialog'),
       detents: [SheetSize.MEDIUM, SheetSize.LARGE]
     })
 

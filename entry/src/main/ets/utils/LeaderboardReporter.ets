@@ -2,7 +2,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { Http } from './httpClient';
-import { DatabaseManager, SignRecord } from './DataBase';
+import { DatabaseManager } from './DataBase';
 import { loginFunction, UserInfo } from './Login';
 import { ChaoxingUtils } from './utils';
 import {
@@ -79,17 +79,11 @@ class SignCounts {
   password: number = 0
 
   total(): number {
-    return this.photo + this.gesture + this.click + this.location + this.qrcode + this.password;
+    return this.other + this.photo + this.gesture + this.click + this.location + this.qrcode + this.password;
   }
 }
 
-/** 主用户签到记录的标识（SignerPage 对主用户追加的后缀 / 签退使用的标签） */
-function isHostRecord(uname: string, hostUname: string): boolean {
-  if (uname === '主用户' || uname.endsWith(' (主用户)')) {
-    return true;
-  }
-  return hostUname.length > 0 && (uname === hostUname || uname === `${hostUname} (主用户)`);
-}
+const SCHOOL_HIDDEN_PLACEHOLDER = '已隐藏';
 
 function dateString(ms: number): string {
   const d = new Date(ms);
@@ -113,31 +107,39 @@ export class LeaderboardReporter {
    * 按自然日去重：当天成功上传过则跳过；失败不写日期，下次打开重试
    */
   static async autoSyncNewRecords(context: common.UIAbilityContext): Promise<void> {
-    if (LeaderboardReporter.syncing) {
-      return;
-    }
-    LeaderboardReporter.syncing = true;
     try {
-      const outcome = await LeaderboardReporter.syncToCloud(context, false);
+      const outcome = await LeaderboardReporter.runExclusive(context, false);
       hilog.info(DOMAIN, TAG, 'Auto sync: %{public}d/%{public}d, failed %{public}d, skipped %{public}d',
         outcome.synced, outcome.total, outcome.failed, outcome.skipped);
     } catch (e) {
       hilog.error(DOMAIN, TAG, 'Auto sync failed: %{public}s', (e as Error).message);
-    } finally {
-      LeaderboardReporter.syncing = false;
     }
   }
 
   /** 手动同步（签到统计页）：忽略当天已上传的限制，强制重算并覆盖画像 */
   static async syncHistoryToCloud(context: common.UIAbilityContext): Promise<SyncOutcome> {
-    return LeaderboardReporter.syncToCloud(context, true);
+    return LeaderboardReporter.runExclusive(context, true);
+  }
+
+  /** 手动与启动自动上传共用同一互斥锁，避免并发双写 */
+  private static async runExclusive(context: common.UIAbilityContext, force: boolean): Promise<SyncOutcome> {
+    if (LeaderboardReporter.syncing) {
+      return { total: 1, synced: 0, failed: 0, skipped: 1 };
+    }
+    LeaderboardReporter.syncing = true;
+    try {
+      return await LeaderboardReporter.syncToCloud(context, force);
+    } finally {
+      LeaderboardReporter.syncing = false;
+    }
   }
 
   private static async syncToCloud(context: common.UIAbilityContext, force: boolean): Promise<SyncOutcome> {
     const outcome: SyncOutcome = { total: 1, synced: 0, failed: 0, skipped: 0 };
     const pref = await preferences.getPreferences(context, SETTINGS_PREF_NAME);
 
-    if (await pref.get(PREF_LB_SYNC_ENABLED, true) === false) {
+    // 默认关闭：只有用户在设置页显式开启后才上报
+    if (await pref.get(PREF_LB_SYNC_ENABLED, false) !== true) {
       outcome.skipped = 1;
       return outcome;
     }
@@ -173,24 +175,25 @@ export class LeaderboardReporter {
 
     const hostInfo = await loginFunction.getUserInfo(host.cookies);
     const hostUname = hostInfo.uname;
+    // 主用户信息拉取失败时中止上传：否则记录全部过滤为 0 却会写入“今日已上传”，把榜单数据清零并锁死重传
+    if (hostInfo.msg !== 'successful' || hostUname.trim() === '') {
+      hilog.warn(DOMAIN, TAG, 'Skip upload: host user info unavailable (%{public}s)', hostInfo.msg);
+      outcome.failed = 1;
+      return outcome;
+    }
+    const hostUid = hostInfo.puid ? hostInfo.puid : host.uid.toString();
 
-    // 学校名：从主用户信息里取候选，选最短的（对齐上游 parseFidList 的展示策略）
+    // 学校名：隐藏时使用固定占位文案，绝不携带真实学校名
     let schoolName = LeaderboardReporter.resolveSchoolName(hostInfo);
     if (await pref.get(PREF_LB_HIDE_SCHOOL, false) === true) {
-      schoolName = `${schoolName}HIDE`;
+      schoolName = SCHOOL_HIDDEN_PLACEHOLDER;
     }
 
-    // 只统计主用户的成功签到；详细记录不上传
-    const records = await db.getAllSignRecords();
+    // 只统计主用户的成功签到（SQL 聚合，不再拉全量记录进内存）
     const counts = new SignCounts();
-    for (const record of records) {
-      if (!isHostRecord(record.uname, hostUname) || record.action !== 'sign') {
-        continue;
-      }
-      if (record.kind !== 'success' && record.kind !== 'already') {
-        continue;
-      }
-      LeaderboardReporter.addSign(counts, record.signType);
+    const countRows = await db.getLeaderboardSignCounts(hostUid, hostUname);
+    for (const row of countRows) {
+      LeaderboardReporter.addSign(counts, row.signType, row.subtype, row.count);
     }
 
     const payload: LeaderboardPayload = {
@@ -225,25 +228,30 @@ export class LeaderboardReporter {
     return outcome;
   }
 
-  /** 把一条成功签到按类型计入聚合槽位（0=点击/拍照，2=二维码，3=手势，4=位置，5=签到码） */
-  private static addSign(counts: SignCounts, signType: string): void {
+  /** 把一条成功签到按类型计入聚合槽位（0=点击/拍照，2=二维码，3=手势，4=位置，5=签到码，其余=其他） */
+  private static addSign(counts: SignCounts, signType: string, subtype: string, count: number): void {
     switch (signType) {
       case '0':
-        counts.click++;
+        if (subtype === 'photo') {
+          counts.photo += count;
+        } else {
+          counts.click += count;
+        }
         break;
       case '2':
-        counts.qrcode++;
+        counts.qrcode += count;
         break;
       case '3':
-        counts.gesture++;
+        counts.gesture += count;
         break;
       case '4':
-        counts.location++;
+        counts.location += count;
         break;
       case '5':
-        counts.password++;
+        counts.password += count;
         break;
       default:
+        counts.other += count;
         break;
     }
   }
@@ -265,8 +273,17 @@ export class LeaderboardReporter {
   private static async send(payload: LeaderboardPayload): Promise<boolean> {
     const response = await Http.postJson(`${WORKER_URL}/report`, payload, { 'x-lb-token': LB_TOKEN });
     if (response.code === 200) {
-      hilog.info(DOMAIN, TAG, 'Aggregate uploaded: %{public}s', payload.uuid);
-      return true;
+      try {
+        const data = JSON.parse(response.body) as LeaderboardResponse;
+        if (data.ok === true) {
+          hilog.info(DOMAIN, TAG, 'Aggregate uploaded: %{public}s', payload.uuid);
+          return true;
+        }
+      } catch (e) {
+        hilog.error(DOMAIN, TAG, 'Report response parse failed: %{public}s', (e as Error).message);
+      }
+      hilog.error(DOMAIN, TAG, 'Report rejected: HTTP 200 but body ok != true');
+      return false;
     }
     hilog.error(DOMAIN, TAG, 'Report rejected: HTTP %{public}d', response.code);
     return false;

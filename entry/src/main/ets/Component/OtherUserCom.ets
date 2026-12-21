@@ -42,7 +42,7 @@ export struct OtherUserItem {
       }
     }
     .width('100%').height('100%')
-    .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+    .backgroundColor($r('app.color.list_item_bg'))
     .borderRadius({ topLeft: 20, topRight: 20 })
   }
 
@@ -58,7 +58,7 @@ export struct OtherUserItem {
         .padding(20).backgroundColor($r('app.color.card_background'))
         .borderRadius(16).shadow({ radius: 12, color: '#00000010', offsetY: 4 })
         Text(this.userName).fontSize(20).fontWeight(FontWeight.Medium)
-          .margin({ top: 20 }).fontColor($r('sys.color.ohos_id_color_text_primary'))
+          .margin({ top: 20 }).fontColor($r('app.color.primary_text'))
       }
       .width('100%').alignItems(HorizontalAlign.Center).margin({ bottom: 40 })
       Button(this.shareLoading ? '准备中...' : '分享名片').width('90%').height(50)
@@ -126,7 +126,7 @@ export struct OtherUserItem {
         .fontColor($r('app.color.secondary_text')).margin({ top: 20, bottom: 24 }).padding({ left: 20, right: 20 })
     }
     .width('100%').height('100%')
-    .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+    .backgroundColor($r('app.color.list_item_bg'))
     .borderRadius({ topLeft: 20, topRight: 20 })
   }
 
@@ -272,7 +272,7 @@ export struct OtherUserItem {
     })
     .bindSheet($$this.shareDialogVisible, this.QRShareSheetContent, {
       height: 'auto', detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-      backgroundColor: $r('sys.color.ohos_id_color_sub_background'),
+      backgroundColor: $r('app.color.list_item_bg'),
       onDisappear: () => { this.shareStep = 0 }
     })
   }

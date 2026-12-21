@@ -31,17 +31,17 @@ struct FloatingTextInput {
         .placeholderFont({ size: 16 })
         .height(56)
         .width('100%')
-        .backgroundColor($r('sys.color.ohos_id_color_text_field_bg'))
+        .backgroundColor($r('app.color.text_field_bg'))
         .borderRadius(16)
         .padding({ left: 20, right: 20, top: this.isFocused || this.value ? 20 : 0 })
         .border({
           width: this.isFocused ? 2 : 0,
-          color: this.isFocused ? $r('sys.color.ohos_id_color_emphasize') : Color.Transparent
+          color: this.isFocused ? $r('app.color.primary_button') : Color.Transparent
         })
       Column() {
         Text(this.label)
           .fontSize(this.isFocused || this.value ? 12 : 16)
-          .fontColor(this.isFocused ? $r('sys.color.ohos_id_color_emphasize') :
+          .fontColor(this.isFocused ? $r('app.color.primary_button') :
             $r('app.color.tittle_text'))
           .position({
             left: this.isFocused || this.value ? 12 : 20,
@@ -158,7 +158,7 @@ export default struct Login {
               .lineHeight(40)
             Text('使用超星学习通账号登录，管理你的课程签到')
               .fontSize(14)
-              .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+              .fontColor($r('app.color.secondary_text'))
               .margin({ top: 8 })
           }
           .alignItems(HorizontalAlign.Start)
@@ -230,7 +230,7 @@ export default struct Login {
       }
       .width('100%')
       .height('100%')
-      .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+      .backgroundColor($r('app.color.list_item_bg'))
     }.onBackPressed(() => {
       const context = getContext(this) as common.UIAbilityContext;
       context.terminateSelf(); // 这会完全退出应用，进程结束

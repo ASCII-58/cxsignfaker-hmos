@@ -36,6 +36,7 @@ const KEY_IMPORT_DB = 13;
 const KEY_CHANGELOG = 14;
 const KEY_GITHUB = 15;
 const KEY_MAP_STYLE = 16;
+const KEY_EDIT_NAME = 17;
 
 // 应用内更新日志数据结构（来源：rawfile/changelog.json，更新日志只需编辑该文件）
 interface ChangelogSection {
@@ -80,7 +81,7 @@ struct ChangelogDialog {
         .margin({ top: 4 })
 
       Divider()
-        .color($r('sys.color.comp_divider'))
+        .color($r('app.color.input_padding'))
         .margin({ top: 12, bottom: 4 })
 
       Scroll() {
@@ -204,7 +205,7 @@ export struct SettingsComponent {
   // 移出判定需要组件自身尺寸(onAreaChange 采集)
   private pressAreas: Map<number, number[]> = new Map();
   @State hdsMaterialLevel: number = HDS_LEVEL_GENTLE;
-  @State cloudSyncEnabled: boolean = true;
+  @State cloudSyncEnabled: boolean = false;
   @State lbDisplayName: string = '';
   @State lbHideSchool: boolean = false;
   @State updateOpenLink: boolean = false;
@@ -355,13 +356,13 @@ export struct SettingsComponent {
     }
   }
 
-  /** 云端排行榜同步开关：偏好持久化 + 经 AppStorage 下发给 LeaderboardReporter（默认开启） */
+  /** 云端排行榜同步开关：默认关闭，仅用户显式开启后上传 */
   async loadCloudSync() {
     try {
       let pref = await preferences.getPreferences(this.context, SETTINGS_PREF_NAME);
-      this.cloudSyncEnabled = await pref.get(PREF_LB_SYNC_ENABLED, true) as boolean;
+      this.cloudSyncEnabled = await pref.get(PREF_LB_SYNC_ENABLED, false) as boolean;
     } catch (e) {
-      this.cloudSyncEnabled = true;
+      this.cloudSyncEnabled = false;
     }
     AppStorage.setOrCreate('lbSyncEnabled', this.cloudSyncEnabled);
   }
@@ -535,6 +536,43 @@ export struct SettingsComponent {
     });
   }
 
+  /** 导入前二次确认：会清空现有账号、收藏位置与签到记录 */
+  confirmImportDatabase() {
+    AlertDialog.show({
+      title: '导入数据库',
+      message: '导入会覆盖当前所有账号、收藏位置与签到记录，且脱敏备份不含密码/Cookie（对应账号需重新登录）。确定继续吗？',
+      primaryButton: {
+        value: '取消',
+        action: () => {}
+      },
+      secondaryButton: {
+        value: '继续导入',
+        fontColor: $r('app.color.unsignable'),
+        action: () => {
+          this.importDatabase()
+        }
+      }
+    });
+  }
+
+  /** 导出前告知备份内容：v2 脱敏备份不含密码与 Cookie */
+  confirmExportDatabase() {
+    AlertDialog.show({
+      title: '导出数据库',
+      message: '将导出脱敏备份：包含账号手机号/uid、收藏位置与签到记录，不包含密码和登录 Cookie（导入后账号需重新登录）。',
+      primaryButton: {
+        value: '取消',
+        action: () => {}
+      },
+      secondaryButton: {
+        value: '导出',
+        action: () => {
+          this.exportDatabase()
+        }
+      }
+    });
+  }
+
   async exportDatabase() {
     try {
       const dbManager = DatabaseManager.getInstance();
@@ -675,7 +713,7 @@ export struct SettingsComponent {
   @Builder
   SettingsDivider() {
     Divider()
-      .color($r('sys.color.comp_divider'))
+      .color($r('app.color.input_padding'))
       .margin({ left: 16, right: 16 })
   }
 
@@ -738,6 +776,7 @@ export struct SettingsComponent {
       // 半屏弹层拖拽指示条
       Column()
         .width(36).height(4).borderRadius(2)
+        .backgroundColor($r('app.color.input_padding'))
         .margin({ top: 10 })
 
       Text('设置')
@@ -802,38 +841,16 @@ export struct SettingsComponent {
           }
         }
 
-        // 实验性功能已迁入调试面板：设置页只保留说明与入口
-        ListItem() {
-          Column() {
-            this.SectionHeader('高级 / 实验性')
-            Column() {
-              Row() {
-                this.SettingTexts('实验性功能', '新版扫码器、模型自动验证等已移至调试面板')
-                Image($r('app.media.arrow_right'))
-                  .draggable(false)
-                  .width(16).height(16)
-                  .fillColor($r('app.color.unselected'))
-                  .margin({ right: 16 })
-              }
-              .width('100%').padding({ left: 16, right: 16, top: 13, bottom: 13 })
-              .onClick(() => {
-                promptAction.showToast({ message: '长按首页头像进入调试面板' })
-              })
-            }
-            .backgroundColor($r('app.color.card_background'))
-            .borderRadius(16)
-          }
-        }
-
-        // 排行榜：每日匿名聚合上报（仅主用户）+ 展示名 / 隐藏学校
+        // 排行榜：每日匿名聚合上报（仅主用户，默认关闭）+ 展示名 / 隐藏学校
         ListItem() {
           Column() {
             this.SectionHeader('排行榜')
             Column() {
               Row() {
-                this.SettingTexts('云端同步', '每日聚合上传主用户签到次数，不上传姓名与课程信息')
+                this.SettingTexts('云端同步', '默认关闭；开启后每日聚合上传主用户签到次数、展示名与学校')
                 Toggle({ type: ToggleType.Switch, isOn: this.cloudSyncEnabled })
                   .selectedColor($r('app.color.selected'))
+                  .accessibilityText('云端同步')
                   .onChange((value: boolean) => {
                     // sheet 每次打开都会重建本组件，程序化回填同样触发 onChange；
                     // 回填值必然与当前状态一致，用户真实拨动才会相异
@@ -851,12 +868,21 @@ export struct SettingsComponent {
                   .fontSize(14).fontColor($r('app.color.selected'))
               }
               .width('100%').padding({ left: 16, right: 16, top: 13, bottom: 13 })
+              .scale({
+                x: this.pressedKey === KEY_EDIT_NAME ? 0.97 : 1,
+                y: this.pressedKey === KEY_EDIT_NAME ? 0.97 : 1
+              })
+              .animation({ duration: 300, curve: curves.interpolatingSpring(0, 1, 328, 28) })
+              .onAreaChange(this.pressAreaHandler(KEY_EDIT_NAME))
+              .onTouch(this.pressTouchHandler(KEY_EDIT_NAME))
+              .accessibilityText('修改排行榜展示名称')
               .onClick(() => { this.showDisplayNameDialog() })
               this.SettingsDivider()
               Row() {
-                this.SettingTexts('隐藏学校信息', '榜单只显示「已隐藏学校信息」')
+                this.SettingTexts('隐藏学校信息', '开启后榜单只显示「已隐藏」，不上传真实学校名')
                 Toggle({ type: ToggleType.Switch, isOn: this.lbHideSchool })
                   .selectedColor($r('app.color.selected'))
+                  .accessibilityText('隐藏学校信息')
                   .onChange((value: boolean) => {
                     if (value === this.lbHideSchool) {
                       return;
@@ -923,6 +949,7 @@ export struct SettingsComponent {
                 this.SettingTexts('直接打开下载链接', '关闭时更新弹窗提供复制下载链接按钮')
                 Toggle({ type: ToggleType.Switch, isOn: this.updateOpenLink })
                   .selectedColor($r('app.color.selected'))
+                  .accessibilityText('直接打开下载链接')
                   .onChange((value: boolean) => {
                     if (value === this.updateOpenLink) {
                       return;
@@ -971,7 +998,7 @@ export struct SettingsComponent {
               this.SettingsDivider()
 
               Row() {
-                this.SettingTexts('导出数据库', '备份用户数据为 JSON 文件')
+                this.SettingTexts('导出数据库', '备份账号、位置与签到记录（脱敏，不含密码/Cookie）')
                 this.Chevron()
               }
               .width('100%').padding({ left: 16, right: 16, top: 13, bottom: 13 })
@@ -983,13 +1010,13 @@ export struct SettingsComponent {
               .onAreaChange(this.pressAreaHandler(KEY_EXPORT_DB))
               .onTouch(this.pressTouchHandler(KEY_EXPORT_DB))
               .onClick(() => {
-                this.exportDatabase()
+                this.confirmExportDatabase()
               })
 
               this.SettingsDivider()
 
               Row() {
-                this.SettingTexts('导入数据库', '从 JSON 备份文件恢复数据')
+                this.SettingTexts('导入数据库', '从 JSON 备份文件恢复（会覆盖现有数据）')
                 this.Chevron()
               }
               .width('100%').padding({ left: 16, right: 16, top: 13, bottom: 13 })
@@ -1001,7 +1028,7 @@ export struct SettingsComponent {
               .onAreaChange(this.pressAreaHandler(KEY_IMPORT_DB))
               .onTouch(this.pressTouchHandler(KEY_IMPORT_DB))
               .onClick(() => {
-                this.importDatabase()
+                this.confirmImportDatabase()
               })
 
               this.SettingsDivider()
