@@ -486,6 +486,7 @@ export default struct HomePage {
   @State loginSheetVisible: boolean = false;
   @State loginSheetType: number = -1;
   @State locationsSheetVisible: boolean = false;
+  @State donateSheetVisible: boolean = false;
   @State btnAddPressed: boolean = false;
   @State actionPressed: string = '';
   @State installInfo: string = '';
@@ -546,6 +547,28 @@ export default struct HomePage {
     LocationFavoritesComponent({ onClose: () => {
       this.locationsSheetVisible = false
     } })
+  }
+
+  // 收款码 / 支持开发者弹层
+  @Builder DonateSheetBuilder() {
+    Column() {
+      Text('支持开发者')
+        .fontSize(22).fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.primary_text'))
+        .width('100%')
+      Text('如果这个应用对你有帮助，欢迎扫码赞赏支持')
+        .fontSize(13).fontColor($r('app.color.secondary_text'))
+        .width('100%').margin({ top: 6 })
+      Image($r('app.media.donate_qr')).draggable(false)
+        .width(280).aspectRatio(1397 / 1654)
+        .objectFit(ImageFit.Contain)
+        .borderRadius(16).clip(true)
+        .shadow({ radius: 16, color: '#0000001A', offsetY: 6 })
+        .margin({ top: 18, bottom: 8 })
+    }
+    .width('100%')
+    .padding({ left: 20, right: 20, top: 8, bottom: 12 })
+    .backgroundColor($r('app.color.page_background'))
   }
 
   @Builder AddUserMenu() {
@@ -904,6 +927,17 @@ export default struct HomePage {
             let want: Want = { action: 'ohos.want.action.viewData', uri: 'mailto:xyxy1029@petalmail.com' };
             this.openLinkContext.startAbility(want)
               .catch((e: BusinessError) => { hilog.error(0x0000, 'Mail', `${e.code}`); });
+          })
+          Column() {
+            this.ActionItem($r('app.media.qrcode'), '支持开发者', () => {
+              this.donateSheetVisible = true
+            })
+          }
+          .width('100%')
+          .bindSheet($$this.donateSheetVisible, this.DonateSheetBuilder, {
+            height: 'auto',
+            detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+            backgroundColor: $r('app.color.page_background')
           })
         }
         .backgroundColor($r('app.color.card_background'))
