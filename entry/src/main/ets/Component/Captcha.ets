@@ -28,13 +28,13 @@ export interface CaptchaUserParam {
 
 @Component
 export struct CaptchaComponent {
-  captchaUser: CaptchaUserParam | null = null
+  @Prop @Watch('onCaptchaSessionChanged') captchaUser: CaptchaUserParam | null = null
   onValidated?: (validate: string) => void
   onSkip?: () => void
   /** Debug 演示模式：全流程本地模拟，不访问网络、不读写偏好 */
   demoMode: boolean = false
-  /** 弹层跨用户复用的会话号：父页面每次 requestCaptcha 自增，@Watch 原地换内容（首次挂载不触发） */
-  @Prop @Watch('onCaptchaSessionChanged') captchaSession: number = 0
+  /** 弹层跨用户复用的会话号：父页面每次 requestCaptcha 自增 */
+  @Prop captchaSession: number = 0
   @State info: CaptchaPhotosResult = {
     token: '',
     imageVerificationVo: {

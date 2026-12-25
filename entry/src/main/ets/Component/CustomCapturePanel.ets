@@ -77,6 +77,7 @@ export struct CustomCapturePanel {
   private areaHeight: number = 0;
   private surfaceWidth: number = 0;
   private surfaceHeight: number = 0;
+  private capturedUris: string[] = [];
   @State private previewWidth: number = 0;
   @State private previewHeight: number = 0;
   private previewProfile?: camera.Profile;
@@ -562,6 +563,7 @@ export struct CustomCapturePanel {
     if (this.mode === 'scan') {
       this.onEnc?.(value);
     } else {
+      this.capturedUris.push(value);
       this.onUri?.(value);
     }
     hilog.info(DOMAIN, TAG, `Collected ${this.actionVerb()} ${this.capturedCount}/${this.expectedCount}`);
@@ -631,6 +633,22 @@ export struct CustomCapturePanel {
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `Toggle flashlight failed: ${(e as Error).message}`);
     }
+  }
+
+  private reuseCapturedPhotos() {
+    if (this.released || this.mode !== 'photo' || this.capturedUris.length === 0 ||
+      this.capturedCount >= this.expectedCount) {
+      return;
+    }
+    const remaining = this.expectedCount - this.capturedCount;
+    for (let i = 0; i < remaining; i++) {
+      const uri = this.capturedUris[Math.floor(Math.random() * this.capturedUris.length)];
+      this.capturedCount++;
+      this.onUri?.(uri);
+    }
+    hilog.info(DOMAIN, TAG, `Reused ${remaining} photos from ${this.capturedUris.length} captured`);
+    this.onComplete?.();
+    this.teardown();
   }
 
   /** 锁屏或退后台时系统强制断流，暂停相机流并在回前台后重建 */
@@ -787,6 +805,16 @@ export struct CustomCapturePanel {
               .padding({ left: 14, right: 14, top: 8, bottom: 8 })
               .borderRadius(18)
               .backgroundColor($r('app.color.capture_overlay'))
+          }
+
+          if (this.mode === 'photo' && this.capturedCount > 0 && this.capturedCount < this.expectedCount) {
+            Text('复用这些照片')
+              .fontSize(14)
+              .fontColor($r('app.color.text_on_primary'))
+              .padding({ left: 18, right: 18, top: 8, bottom: 8 })
+              .borderRadius(18)
+              .backgroundColor($r('app.color.capture_overlay'))
+              .onClick(() => this.reuseCapturedPhotos())
           }
 
           Row() {

@@ -18,7 +18,6 @@ import { PasswordSignComponent } from '../Component/PasswordSignComponent';
 import { userItem, userMenu } from '../Component/SignerUsers';
 import { QRCodeLocation, QRCodePosition } from '../Component/QRCodeLocationCard';
 import { photoPicker } from '../Component/PhotoPicker';
-import { facePicker } from '../Component/FacePicker';
 import { LightButton } from '../Component/LightButton';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
 import UrlTools from '../utils/urlTools';
@@ -609,20 +608,6 @@ export struct SignPage {
 
             this.UserSelectionCard()
 
-            // 人脸校验由服务端 openCheckFaceFlag 决定，与签到类型正交：
-            // 手势/签到码 + 人脸组合也必须在此准备，否则会被 prepareHint 的人脸检查永久阻断
-            if (this.faceRequired) {
-              Column() {
-                facePicker({
-                  signIdArray: this.signIdArray,
-                  faceObjectIdArr: this.faceObjectIdArr,
-                  otherUserDialogIsShow: this.otherUserDialogIsShow,
-                  otherUser: this.otherUser
-                })
-              }
-              .margin({ left: 16, right: 16, bottom: 12 })
-            }
-
             if (this.activityInfo?.signType === SignType.NORMAL) {
               if (this.ifPhoto) {
                 photoPicker({
@@ -743,6 +728,17 @@ export struct SignPage {
     .hideTitleBar(false)
     .title('签到', {
       backgroundColor: $r('app.color.page_background')
+    })
+    .onBackPressed(() => {
+      if (this.customScanShow) {
+        this.finishCustomScan()
+        return true
+      }
+      if (this.photoCaptureShow) {
+        this.finishPhotoCapture(false)
+        return true
+      }
+      return false
     })
     .onAppear(() => {
       this.initPageData(); // 统一数据初始化入口
@@ -897,10 +893,7 @@ export struct SignPage {
       }
     }
     if (this.faceRequired) {
-      const faces = this.faceObjectIdArr.filter(id => id).length
-      if (faces < selected) {
-        return `该签到需要人脸识别，请先为所选用户准备人脸照片 (${faces}/${selected})`
-      }
+      return '此签到需要人脸识别，当前版本人脸相关功能被禁用'
     }
     if (this.activityInfo?.signType === SignType.LOCATION && !this.commonQueryParams.latitude) {
       return '请先选择签到位置'
@@ -1070,7 +1063,7 @@ export struct SignPage {
         const userInfo = await this.requireUser(targetIds[i])
         const baseParams = this.buildBaseParams(signCode, encForUser)
         const outcome =
-          await this.signSingleUser(userInfo, this.objectidArr[i] || '', this.faceObjectIdArr[i] || '',
+          await this.signSingleUser(userInfo, this.objectidArr[i] || '', '',
             baseParams, hashTable)
         if (outcome.kind === 'qrcodeExpired') {
           promptAction.showToast({ message: '签到二维码已过期，请重新扫码', duration: 2000 })
