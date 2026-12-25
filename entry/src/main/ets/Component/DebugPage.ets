@@ -14,7 +14,7 @@ import { writeBufferToFile } from '../utils/httpClient';
 import { FaceApi, FaceResultParam, randomizeFaceImage } from '../utils/faceApi';
 import { randomizeImageInPlace } from '../utils/upload';
 import { sendTestCrashReport } from '../utils/CrashReporter';
-import { CustomScanPanel } from './CustomScanPanel';
+import { CustomCapturePanel } from './CustomCapturePanel';
 import { PREF_CUSTOM_SCAN_ENABLED, SETTINGS_PREF_NAME } from '../utils/settingsKeys';
 
 const ONNX_TEST_TAG = 'OnnxTest';
@@ -367,7 +367,8 @@ export struct DebugPage {
   /** 新版扫码面板演示：真实调用 customScan（会打开相机），用于验证重绘后的界面与识别链路 */
   @Builder
   ScanDemoBuilder() {
-    CustomScanPanel({
+    CustomCapturePanel({
+      mode: 'scan',
       expectedCount: 1,
       onEnc: (enc: string) => {
         this.scanDemoLog = `已识别 enc（前12位）: ${enc.substring(0, 12)}…`;

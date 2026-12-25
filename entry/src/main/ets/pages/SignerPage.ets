@@ -26,7 +26,7 @@ import { geoLocationManager } from '@kit.LocationKit';
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { CaptchaComponent, CaptchaUserParam } from '../Component/Captcha';
 import { preferences } from '@kit.ArkData';
-import { CustomScanPanel } from '../Component/CustomScanPanel';
+import { CustomCapturePanel } from '../Component/CustomCapturePanel';
 import { PREF_CUSTOM_SCAN_ENABLED, SETTINGS_PREF_NAME } from '../utils/settingsKeys';
 
 const TAG = 'SignerPage';
@@ -96,6 +96,10 @@ export struct SignPage {
   @State scanExpected: number = 0
   private collectedEncs: string[] = []
   private scanEncResolver: ((encs: string[]) => void) | null = null
+  /** 自定义连续拍照面板状态 */
+  @State photoCaptureShow: boolean = false
+  @State photoCaptureUris: string[] = []
+  private photoCaptureUrisBuf: string[] = []
 
   @Builder
   otherUserMenu() {
@@ -535,7 +539,8 @@ export struct SignPage {
    */
   @Builder
   CustomScanBuilder() {
-    CustomScanPanel({
+    CustomCapturePanel({
+      mode: 'scan',
       expectedCount: this.scanExpected,
       onEnc: (enc: string) => {
         this.collectedEncs.push(enc)
@@ -545,6 +550,23 @@ export struct SignPage {
       },
       onCancel: () => {
         this.finishCustomScan()
+      }
+    })
+  }
+
+  @Builder
+  PhotoCaptureBuilder() {
+    CustomCapturePanel({
+      mode: 'photo',
+      expectedCount: this.signIdArray.length,
+      onUri: (uri: string) => {
+        this.photoCaptureUrisBuf.push(uri)
+      },
+      onComplete: () => {
+        this.finishPhotoCapture()
+      },
+      onCancel: () => {
+        this.finishPhotoCapture(false)
       }
     })
   }
@@ -607,6 +629,8 @@ export struct SignPage {
                   signIdArray: this.signIdArray,
                   objectidArray: this.objectidArr,
                   otherUserDialogIsShow: this.otherUserDialogIsShow,
+                  photoCaptureShow: this.photoCaptureShow,
+                  photoCaptureUris: this.photoCaptureUris,
                   otherUser: this.otherUser
                 })
                   .margin({ left: 16, right: 16 })
@@ -703,6 +727,9 @@ export struct SignPage {
 
         if (this.customScanShow) {
           this.CustomScanBuilder()
+        }
+        if (this.photoCaptureShow) {
+          this.PhotoCaptureBuilder()
         }
         }
         .width('100%')
@@ -1156,6 +1183,14 @@ export struct SignPage {
     const encs = this.collectedEncs.slice()
     this.scanEncResolver?.(encs)
     this.scanEncResolver = null
+  }
+
+  /** 拍照面板收满或取消：把结果交给 photoPicker 上传 */
+  private finishPhotoCapture(collected: boolean = true) {
+    this.photoCaptureShow = false
+    const uris = collected ? this.photoCaptureUrisBuf.slice() : []
+    this.photoCaptureUrisBuf = []
+    this.photoCaptureUris = uris
   }
 
   /**

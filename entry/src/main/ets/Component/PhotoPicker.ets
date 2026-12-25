@@ -4,12 +4,13 @@ import { DatabaseManager } from '../utils/DataBase';
 import { loginFunction } from '../utils/Login';
 import { Context } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
-import { picker } from '@kit.CoreFileKit';
 import { JSON } from '@kit.ArkTS';
 import { uploadImageForObject } from '../utils/upload';
 
 const TAG = 'PhotoPicker';
 const DOMAIN = 0x0013;
+/** 确认对话框关闭动画期间挂载相机会被遮罩连带拆掉，需延时打开 */
+const CAPTURE_AFTER_DIALOG_MS = 400;
 
 /** 单个用户的上传状态（@Observed 供行组件 @ObjectLink 原地刷新） */
 @Observed
@@ -91,6 +92,8 @@ export struct photoPicker {
   @Link signIdArray: Array<number>
   @Link objectidArray: string[]
   @Link otherUserDialogIsShow: boolean
+  @Link photoCaptureShow: boolean
+  @Link @Watch('onCaptureUrisChange') photoCaptureUris: string[]
   @Prop otherUser: Array<userMenu>
   @State isUploading: boolean = false
   @State totalPercentValue: number = 0
@@ -165,8 +168,8 @@ export struct photoPicker {
     const userNames = selectedUsers.map(u => u.uname).join('、');
 
     AlertDialog.show({
-      title: '确认上传图片',
-      message: `将为以下用户上传图片：\n${userNames}\n\n是否继续？`,
+      title: '确认拍照上传',
+      message: `将为以下用户拍摄或选择图片：\n${userNames}`,
       primaryButton: {
         value: '修改用户',
         action: () => {
@@ -174,9 +177,11 @@ export struct photoPicker {
         }
       },
       secondaryButton: {
-        value: '确认上传',
+        value: '开始拍照',
         action: () => {
-          this.handlePhotoSelect()
+          setTimeout(() => {
+            this.photoCaptureShow = true
+          }, CAPTURE_AFTER_DIALOG_MS)
         }
       }
     })
@@ -208,49 +213,40 @@ export struct photoPicker {
     }
   }
 
-  // 并发为每个用户上传签到图片
-  private async handlePhotoSelect() {
+  /** 自定义拍照面板收齐图片后触发上传 */
+  private onCaptureUrisChange() {
+    if (this.photoCaptureUris.length > 0) {
+      this.uploadUris(this.photoCaptureUris.slice())
+    }
+  }
+
+  /** 并发为每个用户上传签到图片 */
+  private async uploadUris(uriArr: string[]) {
+    if (uriArr.length === 0) {
+      return
+    }
     this.objectidArray = new Array(this.signIdArray.length).fill('')
     this.resetStates()
     this.recalcTotal()
     this.isUploading = true
     const dbManager = DatabaseManager.getInstance()
-
-    try {
-      const photoSelectOptions = new picker.PhotoSelectOptions();
-      photoSelectOptions.MIMEType = picker.PhotoViewMIMETypes.IMAGE_TYPE;
-      photoSelectOptions.maxSelectNumber = this.signIdArray.length;
-      const photoViewPicker = new picker.PhotoViewPicker();
-      const context = this.getUIContext().getHostContext() as Context
-
-      const res = await photoViewPicker.select(photoSelectOptions)
-      const uriArr = res.photoUris
-      if (!uriArr || uriArr.length === 0) {
-        return
-      }
-      promptAction.showToast({ message: '开始上传图片', duration: 1500 })
-
-      this.states.forEach(st => {
-        st.active = true
-      })
-      const tasks = this.signIdArray.map((signId: number, index: number): Promise<void> =>
-        this.uploadOne(this.stateOf(signId), index, uriArr[index % uriArr.length], context, dbManager))
-      await Promise.allSettled(tasks)
-
-      promptAction.showToast({
-        message: this.doneCountValue === this.signIdArray.length ?
+    const context = this.getUIContext().getHostContext() as Context
+    promptAction.showToast({ message: '开始上传图片', duration: 1500 })
+    this.states.forEach(st => {
+      st.active = true
+    })
+    const tasks = this.signIdArray.map((signId: number, index: number): Promise<void> =>
+      this.uploadOne(this.stateOf(signId), index, uriArr[index % uriArr.length], context, dbManager))
+    await Promise.allSettled(tasks)
+    this.states.forEach(st => {
+      st.active = false
+    })
+    this.isUploading = false
+    promptAction.showToast({
+      message: this.doneCountValue === this.signIdArray.length ?
         '所有图片上传成功' : `${this.doneCountValue}/${this.signIdArray.length} 张上传成功`,
-        duration: 2000
-      })
-    } catch (error) {
-      hilog.error(DOMAIN, TAG, 'Photo selection failed: %{public}s', JSON.stringify(error))
-      promptAction.showToast({ message: '图片选择失败', duration: 2000 })
-    } finally {
-      this.states.forEach(st => {
-        st.active = false
-      })
-      this.isUploading = false
-    }
+      duration: 2000
+    })
   }
 
   build() {
@@ -293,7 +289,7 @@ export struct photoPicker {
         .width('100%')
       }
 
-      Button(this.isUploading ? '上传中...' : '选择图片 / 拍照')
+      Button(this.isUploading ? '上传中...' : '拍照 / 选图')
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_on_primary'))
