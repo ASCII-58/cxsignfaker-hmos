@@ -916,6 +916,9 @@ export default struct HomePage {
           this.ActionItem($r('app.media.ic_public_rank'), '签到排行榜', () => {
             this.pageInfos.pushPath({ name: 'LeaderboardPage' })
           })
+          this.ActionItem($r('app.media.ic_contacts_addcontact'), '从群聊获取签到', () => {
+            this.pageInfos.pushPath({ name: 'GroupSignPage', param: this.cloneSessionCookies })
+          })
           this.ActionItem($r('app.media.map_badge_local'), '管理收藏的位置', () => {
             this.locationsSheetVisible = true
           })

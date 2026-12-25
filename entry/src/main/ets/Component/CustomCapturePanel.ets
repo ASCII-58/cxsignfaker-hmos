@@ -1,0 +1,673 @@
+import { customScan, detectBarcode, scanBarcode, scanCore } from '@kit.ScanKit';
+import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { camera } from '@kit.CameraKit';
+import { image } from '@kit.ImageKit';
+import { fileIo as fs, picker } from '@kit.CoreFileKit';
+import UrlTools from '../utils/urlTools';
+import { ChaoxingUtils } from '../utils/utils';
+
+const TAG = 'CustomCapturePanel';
+const DOMAIN = 0x0016;
+
+/** 成功记录一次后延时恢复识别：留出移开手机/换码的时间，避免同一帧被重复计入 */
+const AUTO_RESUME_MS = 1800;
+/** 识别到无效码后的重试间隔，避免对同一无效码高频自旋 */
+const INVALID_RESUME_MS = 1200;
+/** 拍照回调未到达时的兜底解锁时间 */
+const CAPTURE_TIMEOUT_MS = 5000;
+const CAMERA_PERMISSION: Permissions = 'ohos.permission.CAMERA';
+
+export type CaptureMode = 'scan' | 'photo';
+
+/**
+ * 官方扫码样式的全屏取景面板，一个组件支持两种连续采集模式：
+ * - scan：customScan + rescan 连续识别 enc，支持图库选图识别；
+ * - photo：CameraKit 预览 + 拍照输出，同一组件连续拍满 expectedCount 张，支持图库选图。
+ * 生命周期：init/start → (rescan 或 capture 循环) → stop → release，缺 release 会泄漏相机流。
+ */
+@Component
+export struct CustomCapturePanel {
+  @Prop mode: CaptureMode = 'scan';
+  /** 本轮需要收集的数量（= 勾选用户数） */
+  @Prop expectedCount: number = 1;
+  /** scan 模式每识别到一个新的有效 enc 回调一次 */
+  onEnc?: (enc: string) => void
+  /** photo 模式每张照片（或图库选图）的本地路径回调一次 */
+  onUri?: (uri: string) => void
+  /** 收满 expectedCount 个 */
+  onComplete?: () => void
+  /** 用户主动关闭 */
+  onCancel?: () => void
+
+  @State capturedCount: number = 0;
+  @State statusText: string = '正在准备相机…';
+  @State flashlightOn: boolean = false;
+  @State fatalError: boolean = false;
+  @State capturing: boolean = false;
+  @State scanLinePos: number = 0;
+
+  private xComponentController: XComponentController = new XComponentController();
+  private surfaceId: string = '';
+  private areaWidth: number = 0;
+  private areaHeight: number = 0;
+  private started: boolean = false;
+  private released: boolean = false;
+  private resumeTimer: number = -1;
+  private captureTimer: number = -1;
+  private cameraManager?: camera.CameraManager;
+  private cameraInput?: camera.CameraInput;
+  private previewOutput?: camera.PreviewOutput;
+  private photoOutput?: camera.PhotoOutput;
+  private photoSession?: camera.PhotoSession;
+  private torchSupported: boolean = false;
+
+  private actionVerb(): string {
+    return this.mode === 'scan' ? '扫' : '拍';
+  }
+
+  aboutToAppear() {
+    this.statusText = this.mode === 'scan' ? '将二维码放入框内' : '对准后点击快门拍照';
+  }
+
+  aboutToDisappear() {
+    this.teardown();
+  }
+
+  /** 底部工具栏按钮：官方扫码器的图标 + 文字标签样式 */
+  @Builder
+  ToolButton(label: string, icon: Resource, enabled: boolean, action: () => void) {
+    Column({ space: 4 }) {
+      Stack({ alignContent: Alignment.Center }) {
+        Column()
+          .width(44)
+          .height(44)
+          .borderRadius(22)
+          .backgroundColor($r('app.color.text_on_primary'))
+          .opacity(0.18)
+        SymbolGlyph(icon)
+          .fontSize(22)
+          .fontColor([$r('app.color.text_on_primary')])
+          .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+      }
+      .width(44)
+      .height(44)
+      Text(label)
+        .fontSize(12)
+        .fontColor($r('app.color.text_on_primary'))
+    }
+    .width(64)
+    .enabled(enabled)
+    .opacity(enabled ? 1 : 0.35)
+    .onClick(() => action())
+  }
+
+  /** 居中方形取景框：四周压暗 + 四角白边 + 扫描线 */
+  @Builder
+  ViewfinderOverlay() {
+    Column() {
+      Column().width('100%').layoutWeight(1).backgroundColor('#66000000')
+      Row() {
+        Column().width('14%').height('100%').backgroundColor('#66000000')
+        Stack({ alignContent: Alignment.Center }) {
+          // 四角描边
+          Column().width(32).height(32)
+            .border({ width: { top: 3, left: 3 }, color: $r('app.color.text_on_primary') })
+            .borderRadius({ topLeft: 10 })
+            .position({ x: 0, y: 0 })
+          Column().width(32).height(32)
+            .border({ width: { top: 3, right: 3 }, color: $r('app.color.text_on_primary') })
+            .borderRadius({ topRight: 10 })
+            .position({ x: '100%', y: 0 }).translate({ x: '-100%' })
+          Column().width(32).height(32)
+            .border({ width: { bottom: 3, left: 3 }, color: $r('app.color.text_on_primary') })
+            .borderRadius({ bottomLeft: 10 })
+            .position({ x: 0, y: '100%' }).translate({ y: '-100%' })
+          Column().width(32).height(32)
+            .border({ width: { bottom: 3, right: 3 }, color: $r('app.color.text_on_primary') })
+            .borderRadius({ bottomRight: 10 })
+            .position({ x: '100%', y: '100%' }).translate({ x: '-100%', y: '-100%' })
+          if (this.mode === 'scan' && !this.fatalError) {
+            Column()
+              .width('90%')
+              .height(2)
+              .backgroundColor($r('app.color.signed'))
+              .position({ x: '5%', y: `${this.scanLinePos * 100}%` })
+              .onAppear(() => {
+                this.getUIContext().animateTo(
+                  { duration: 1800, iterations: -1, playMode: PlayMode.Alternate, curve: Curve.Linear },
+                  () => { this.scanLinePos = 1; });
+              })
+          }
+        }
+        .width('72%')
+        .aspectRatio(1)
+        Column().width('14%').height('100%').backgroundColor('#66000000')
+      }
+      Column().width('100%').layoutWeight(1).backgroundColor('#66000000')
+    }
+    .width('100%')
+    .height('100%')
+    .opacity(this.fatalError ? 0.3 : 1)
+  }
+
+  private async ensureCameraPermission(): Promise<boolean> {
+    try {
+      const atManager = abilityAccessCtrl.createAtManager();
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const result = await atManager.requestPermissionsFromUser(context, [CAMERA_PERMISSION]);
+      return result.authResults.every((r: number) => r === 0);
+    } catch (e) {
+      hilog.error(DOMAIN, TAG, `Request camera permission failed: ${(e as Error).message}`);
+      return false;
+    }
+  }
+
+  /** surface 与尺寸都就绪后只启动一次 */
+  private async tryStart() {
+    if (this.started || this.released || !this.surfaceId || this.areaWidth <= 0 || this.areaHeight <= 0) {
+      return;
+    }
+    this.started = true;
+    this.statusText = '正在申请相机权限…';
+    const granted = await this.ensureCameraPermission();
+    if (!granted) {
+      this.fatalError = true;
+      this.statusText = '未获得相机权限，请到系统设置开启后重试';
+      return;
+    }
+    if (this.mode === 'scan') {
+      this.startScan();
+    } else {
+      await this.startPhotoCamera();
+    }
+  }
+
+  private startScan() {
+    try {
+      const options: scanBarcode.ScanOptions = {
+        scanTypes: [scanCore.ScanType.ALL],
+        // 连续单人扫码：关闭多码识别，避免一屏多码时返回值不确定
+        enableMultiMode: false,
+        // 图库选码由 detectBarcode.decode 单独处理
+        enableAlbum: false
+      };
+      customScan.init(options);
+      const viewControl: customScan.ViewControl = {
+        width: this.areaWidth,
+        height: this.areaHeight,
+        surfaceId: this.surfaceId
+      };
+      customScan.start(viewControl, (err: BusinessError, data: Array<scanBarcode.ScanResult>) => {
+        if (err) {
+          hilog.error(DOMAIN, TAG, `Custom scan callback error. Code:${err.code}, message: ${err.message}`);
+          this.statusText = '扫码异常，请关闭后重试';
+          this.fatalError = true;
+          return;
+        }
+        this.handleScanResult(data);
+      });
+      this.statusText = '将二维码放入框内';
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.error(DOMAIN, TAG, `Start custom scan failed. Code:${err.code}, message: ${err.message}`);
+      this.fatalError = true;
+      this.statusText = err.code === 201 ? '相机权限被拒绝，无法启动扫码' : '启动扫码失败，请关闭后重试';
+    }
+  }
+
+  private async startPhotoCamera() {
+    let stage = 'setup';
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      this.cameraManager = camera.getCameraManager(context);
+      const cameras = this.cameraManager.getSupportedCameras();
+      const backCamera = cameras.find((c: camera.CameraDevice) =>
+        c.cameraPosition === camera.CameraPosition.CAMERA_POSITION_BACK) ?? cameras[0];
+      if (!backCamera) {
+        throw new Error('No available camera');
+      }
+      const capability = this.cameraManager.getSupportedOutputCapability(
+        backCamera, camera.SceneMode.NORMAL_PHOTO);
+      const previewProfile = capability.previewProfiles[0];
+      const ratio = previewProfile.size.width / previewProfile.size.height;
+      const photoProfile = capability.photoProfiles.find((p: camera.Profile) =>
+        p.format === camera.CameraFormat.CAMERA_FORMAT_JPEG &&
+        Math.abs(p.size.width / p.size.height - ratio) < 0.01) ?? capability.photoProfiles[0];
+      if (!previewProfile || !photoProfile) {
+        throw new Error('No available camera profile');
+      }
+      this.cameraInput = this.cameraManager.createCameraInput(backCamera);
+      stage = 'openCameraInput';
+      await this.cameraInput.open();
+      this.previewOutput = this.cameraManager.createPreviewOutput(previewProfile, this.surfaceId);
+      this.photoOutput = this.cameraManager.createPhotoOutput(photoProfile);
+      this.photoOutput.on('photoAvailable', this.onPhotoAvailable);
+      this.photoSession = this.cameraManager.createSession(
+        camera.SceneMode.NORMAL_PHOTO) as camera.PhotoSession;
+      stage = 'commitConfig';
+      this.photoSession.beginConfig();
+      this.photoSession.addInput(this.cameraInput);
+      this.photoSession.addOutput(this.previewOutput);
+      this.photoSession.addOutput(this.photoOutput);
+      await this.photoSession.commitConfig();
+      stage = 'startSession';
+      await this.photoSession.start();
+      // isFlashModeSupported 要求在 commitConfig 之后调用，否则会话未配置会导致 start 报 7400103
+      try {
+        this.torchSupported = this.photoSession.hasFlash() &&
+          (this.photoSession.isFlashModeSupported(camera.FlashMode.FLASH_MODE_ALWAYS_OPEN) ||
+            this.photoSession.isFlashModeSupported(camera.FlashMode.FLASH_MODE_OPEN));
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, `Query flash support failed: ${(e as Error).message}`);
+      }
+      this.statusText = '对准后点击快门拍照';
+      hilog.info(DOMAIN, TAG, 'Photo camera started');
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.error(DOMAIN, TAG, `Start photo camera failed at ${stage}. Code:${err.code}, message: ${err.message}`);
+      this.fatalError = true;
+      this.statusText = '启动相机失败，请关闭后重试';
+    }
+  }
+
+  private onPhotoAvailable = (err: BusinessError, photo: camera.Photo): void => {
+    this.cancelCaptureTimer();
+    if (err) {
+      hilog.error(DOMAIN, TAG, `Photo available error. Code:${err.code}, message: ${err.message}`);
+      this.capturing = false;
+      this.statusText = '拍照失败，请重试';
+      return;
+    }
+    this.savePhoto(photo).finally(() => {
+      this.capturing = false;
+    });
+  };
+
+  private async savePhoto(photo: camera.Photo): Promise<void> {
+    try {
+      const component = await photo.main.getComponent(image.ComponentType.JPEG);
+      const buffer = component.byteBuffer as ArrayBuffer;
+      if (!buffer || buffer.byteLength === 0) {
+        throw new Error('Empty JPEG data');
+      }
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const filePath = `${context.cacheDir}/${ChaoxingUtils.generatePhotoName()}.jpg`;
+      const file = fs.openSync(filePath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      try {
+        fs.writeSync(file.fd, new Uint8Array(buffer));
+      } finally {
+        fs.closeSync(file);
+      }
+      this.recordCapture(filePath);
+    } catch (e) {
+      hilog.error(DOMAIN, TAG, `Save photo failed: ${(e as Error).message}`);
+      this.statusText = '保存照片失败，请重试';
+    } finally {
+      await photo.release();
+    }
+  }
+
+  private async takePhoto() {
+    if (this.released || this.capturing || this.fatalError || !this.photoOutput) {
+      return;
+    }
+    if (this.capturedCount >= this.expectedCount) {
+      return;
+    }
+    this.capturing = true;
+    this.statusText = '拍照中…';
+    this.cancelCaptureTimer();
+    this.captureTimer = setTimeout(() => {
+      this.captureTimer = -1;
+      if (this.capturing) {
+        this.capturing = false;
+        this.statusText = '拍照超时，请重试';
+      }
+    }, CAPTURE_TIMEOUT_MS);
+    try {
+      await this.photoOutput.capture();
+    } catch (e) {
+      this.cancelCaptureTimer();
+      this.capturing = false;
+      this.statusText = '拍照失败，请重试';
+      hilog.error(DOMAIN, TAG, `Capture failed: ${(e as Error).message}`);
+    }
+  }
+
+  /** 图库选择：扫码模式逐张识别 enc，拍照模式直接作为照片收集 */
+  private async pickFromGallery() {
+    const remaining = this.expectedCount - this.capturedCount;
+    if (this.released || remaining <= 0) {
+      return;
+    }
+    try {
+      const options = new picker.PhotoSelectOptions();
+      options.MIMEType = picker.PhotoViewMIMETypes.IMAGE_TYPE;
+      options.maxSelectNumber = remaining;
+      const res = await new picker.PhotoViewPicker().select(options);
+      const uris = res.photoUris || [];
+      for (const uri of uris) {
+        if (this.released || this.capturedCount >= this.expectedCount) {
+          break;
+        }
+        if (this.mode === 'scan') {
+          await this.decodeGalleryBarcode(uri);
+        } else {
+          this.recordCapture(uri);
+        }
+      }
+      if (this.mode === 'scan' && !this.fatalError && this.capturedCount < this.expectedCount) {
+        this.scheduleRescan(AUTO_RESUME_MS);
+      }
+    } catch (e) {
+      hilog.error(DOMAIN, TAG, `Gallery select failed: ${(e as Error).message}`);
+      this.statusText = '图库选择失败，请重试';
+    }
+  }
+
+  private async decodeGalleryBarcode(uri: string) {
+    try {
+      const results = await detectBarcode.decode({ uri }, {
+        scanTypes: [scanCore.ScanType.ALL],
+        enableMultiMode: false
+      });
+      const enc = this.extractEnc(results);
+      if (!enc) {
+        this.statusText = '所选图片不含签到凭据 enc';
+        return;
+      }
+      this.recordCapture(enc);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `Decode gallery image failed: ${(e as Error).message}`);
+      this.statusText = '图片识码失败，请换一张';
+    }
+  }
+
+  private extractEnc(data: Array<scanBarcode.ScanResult>): string {
+    if (!data || data.length === 0) {
+      return '';
+    }
+    const parse = UrlTools.parseUrlParams(data[0].originalValue);
+    return parse && parse['enc'] ? parse['enc'] : '';
+  }
+
+  private handleScanResult(data: Array<scanBarcode.ScanResult>) {
+    if (this.released) {
+      return;
+    }
+    const enc = this.extractEnc(data);
+    if (!enc) {
+      this.statusText = '该二维码不含签到凭据 enc，请换一个码';
+      this.scheduleRescan(INVALID_RESUME_MS);
+      return;
+    }
+    this.recordCapture(enc);
+    // 关键：成功后不立即 rescan，相机会对同一张码连续回调，
+    // 延时恢复并给用户换码/移开的时间；收满时 recordCapture 已取消定时器。
+    if (!this.released) {
+      this.scheduleRescan(AUTO_RESUME_MS);
+    }
+  }
+
+  private recordCapture(value: string) {
+    if (this.released) {
+      return;
+    }
+    this.capturedCount++;
+    if (this.mode === 'scan') {
+      this.onEnc?.(value);
+    } else {
+      this.onUri?.(value);
+    }
+    hilog.info(DOMAIN, TAG, `Collected ${this.actionVerb()} ${this.capturedCount}/${this.expectedCount}`);
+    if (this.capturedCount >= this.expectedCount) {
+      this.statusText = `已收满全部 ${this.expectedCount} 个，正在处理…`;
+      this.cancelScheduledRescan();
+      this.onComplete?.();
+      this.teardown();
+      return;
+    }
+    this.statusText = `已${this.actionVerb()} ${this.capturedCount}/${this.expectedCount}，` +
+      (this.mode === 'scan' ? '请换下一个码' : '继续拍下一张');
+  }
+
+  private scheduleRescan(delayMs: number) {
+    if (this.released || this.mode !== 'scan') {
+      return;
+    }
+    this.cancelScheduledRescan();
+    this.resumeTimer = setTimeout(() => {
+      this.resumeTimer = -1;
+      this.rescan();
+    }, delayMs);
+  }
+
+  private cancelScheduledRescan() {
+    if (this.resumeTimer !== -1) {
+      clearTimeout(this.resumeTimer);
+      this.resumeTimer = -1;
+    }
+  }
+
+  private cancelCaptureTimer() {
+    if (this.captureTimer !== -1) {
+      clearTimeout(this.captureTimer);
+      this.captureTimer = -1;
+    }
+  }
+
+  /** rescan 返回 void，识别结果继续走 start 的 callback */
+  private rescan() {
+    if (this.released || this.mode !== 'scan') {
+      return;
+    }
+    try {
+      customScan.rescan();
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `Rescan failed: ${(e as Error).message}`);
+    }
+  }
+
+  private toggleFlashlight() {
+    if (this.released || !this.started || this.fatalError) {
+      return;
+    }
+    try {
+      if (this.mode === 'scan') {
+        if (this.flashlightOn) {
+          customScan.closeFlashLight();
+        } else {
+          customScan.openFlashLight();
+        }
+      } else if (this.photoSession) {
+        this.photoSession.setFlashMode(this.flashlightOn ?
+          camera.FlashMode.FLASH_MODE_CLOSE :
+          (this.photoSession.isFlashModeSupported(camera.FlashMode.FLASH_MODE_ALWAYS_OPEN) ?
+            camera.FlashMode.FLASH_MODE_ALWAYS_OPEN : camera.FlashMode.FLASH_MODE_OPEN));
+      }
+      this.flashlightOn = !this.flashlightOn;
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `Toggle flashlight failed: ${(e as Error).message}`);
+    }
+  }
+
+  /** 幂等释放：停掉相机流并回收资源 */
+  private async teardown() {
+    if (this.released) {
+      return;
+    }
+    this.released = true;
+    this.cancelScheduledRescan();
+    this.cancelCaptureTimer();
+    if (this.mode === 'scan') {
+      try { await customScan.stop(); } catch (e) {
+        hilog.warn(DOMAIN, TAG, `Stop custom scan failed: ${(e as Error).message}`);
+      }
+      try { await customScan.release(); } catch (e) {
+        hilog.warn(DOMAIN, TAG, `Release custom scan failed: ${(e as Error).message}`);
+      }
+      return;
+    }
+    try { this.photoOutput?.off('photoAvailable', this.onPhotoAvailable); } catch (e) {
+      hilog.warn(DOMAIN, TAG, `Off photoAvailable failed: ${(e as Error).message}`);
+    }
+    try { await this.photoSession?.stop(); } catch (e) {
+      hilog.warn(DOMAIN, TAG, `Stop photo session failed: ${(e as Error).message}`);
+    }
+    try { await this.photoSession?.release(); } catch (e) {
+      hilog.warn(DOMAIN, TAG, `Release photo session failed: ${(e as Error).message}`);
+    }
+    try { await this.previewOutput?.release(); } catch (e) {
+      hilog.warn(DOMAIN, TAG, `Release preview output failed: ${(e as Error).message}`);
+    }
+    try { await this.photoOutput?.release(); } catch (e) {
+      hilog.warn(DOMAIN, TAG, `Release photo output failed: ${(e as Error).message}`);
+    }
+    try { await this.cameraInput?.close(); } catch (e) {
+      hilog.warn(DOMAIN, TAG, `Close camera input failed: ${(e as Error).message}`);
+    }
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Center }) {
+      XComponent({
+        id: 'cxCustomCaptureSurface',
+        type: XComponentType.SURFACE,
+        controller: this.xComponentController
+      })
+        .width('100%')
+        .height('100%')
+        .onLoad(() => {
+          this.surfaceId = this.xComponentController.getXComponentSurfaceId();
+          this.tryStart();
+        })
+        .onAreaChange((_oldArea: Area, newArea: Area) => {
+          // Area 的尺寸为 Length（number | string | Resource），相机流只接受 number（vp）
+          const w = newArea.width;
+          const h = newArea.height;
+          this.areaWidth = typeof w === 'number' ? w : 0;
+          this.areaHeight = typeof h === 'number' ? h : 0;
+          this.tryStart();
+        })
+        .onDestroy(() => {
+          this.teardown();
+        })
+
+      this.ViewfinderOverlay()
+
+      Column() {
+        Column({ space: 10 }) {
+          Row() {
+            Row({ space: 4 }) {
+              SymbolGlyph($r('sys.symbol.xmark'))
+                .fontSize(18)
+                .fontColor([$r('app.color.text_on_primary')])
+                .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+              Text('取消')
+                .fontSize(14)
+                .fontColor($r('app.color.text_on_primary'))
+            }
+            .onClick(() => {
+              this.teardown();
+              this.onCancel?.();
+            })
+            Blank()
+            Text(this.mode === 'scan' ? '连续扫码' : '连续拍照')
+              .fontSize(16)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_on_primary'))
+            Blank()
+            Text(`${this.capturedCount} / ${this.expectedCount}`)
+              .fontSize(14)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_on_primary'))
+          }
+          .width('100%')
+          .padding({ left: 20, right: 20 })
+
+          Progress({
+            value: this.capturedCount,
+            total: Math.max(1, this.expectedCount),
+            type: ProgressType.Linear
+          })
+            .style({ strokeWidth: 4 })
+            .color($r('app.color.signed'))
+            .width('100%')
+            .padding({ left: 20, right: 20 })
+
+          Row() {
+            Text(`已${this.actionVerb()} ${this.capturedCount} / 共 ${this.expectedCount} 个`)
+              .fontSize(13)
+              .fontColor($r('app.color.text_on_primary'))
+            Blank()
+            Text(`${Math.round(this.capturedCount / Math.max(1, this.expectedCount) * 100)}%`)
+              .fontSize(13)
+              .fontColor($r('app.color.text_on_primary'))
+          }
+          .width('100%')
+          .padding({ left: 20, right: 20 })
+        }
+        .width('100%')
+        .padding({ top: 52 })
+
+        Blank()
+
+        Column({ space: 18 }) {
+          Text(this.statusText)
+            .fontSize(14)
+            .fontColor($r('app.color.text_on_primary'))
+            .textAlign(TextAlign.Center)
+            .maxLines(2)
+            .padding({ left: 24, right: 24 })
+
+          Row() {
+            this.ToolButton('图库', $r('sys.symbol.picture'),
+              !this.fatalError && this.capturedCount < this.expectedCount,
+              (): void => { this.pickFromGallery(); })
+
+            Blank()
+
+            if (this.mode === 'photo') {
+              Stack({ alignContent: Alignment.Center }) {
+                Column()
+                  .width(72)
+                  .height(72)
+                  .borderRadius(36)
+                  .border({ width: 3, color: $r('app.color.text_on_primary') })
+                Column()
+                  .width(58)
+                  .height(58)
+                  .borderRadius(29)
+                  .backgroundColor($r('app.color.text_on_primary'))
+              }
+              .width(72)
+              .height(72)
+              .enabled(!this.fatalError && !this.capturing && this.capturedCount < this.expectedCount)
+              .opacity(this.fatalError || this.capturing || this.capturedCount >= this.expectedCount ? 0.4 : 1)
+              .onClick(() => this.takePhoto())
+            }
+
+            Blank()
+
+            this.ToolButton('照明', this.flashlightOn ? $r('sys.symbol.lightbulb_fill') : $r('sys.symbol.lightbulb'),
+              !this.fatalError && (this.mode === 'scan' || this.torchSupported),
+              (): void => { this.toggleFlashlight(); })
+          }
+          .width('100%')
+          .padding({ left: 36, right: 36 })
+          .alignItems(VerticalAlign.Center)
+        }
+        .width('100%')
+        .padding({ bottom: 40 })
+      }
+      .width('100%')
+      .height('100%')
+      .justifyContent(FlexAlign.SpaceBetween)
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(Color.Black)
+  }
+}

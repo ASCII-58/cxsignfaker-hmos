@@ -39,6 +39,11 @@
       "name": "LeaderboardPage",
       "pageSourceFile": "src/main/ets/pages/LeaderboardPage.ets",
       "buildFunction": "initLeaderboard"
+    },
+    {
+      "name": "GroupSignPage",
+      "pageSourceFile": "src/main/ets/pages/GroupSignPage.ets",
+      "buildFunction": "initGroupSign"
     }
   ]
 }

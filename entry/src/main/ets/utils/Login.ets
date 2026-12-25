@@ -31,6 +31,8 @@ export interface UserInfo {
   clientId: string,
   /** 学校名候选（来自 msg.schoolname 与 msg.unitConfigInfos），用于排行榜上报 */
   schoolNames: string[]
+  /** 环信 IM 加密密码（来自 msg.accountInfo.imAccount.password），用于群聊获取签到 */
+  imEncryptedPassword?: string
 }
 
 export interface LoginResult {
@@ -186,6 +188,9 @@ export class loginFunction {
         // 接口实际返回数值型 puid，request 上传 data[].value 要求字符串，必须显式转换
         const puid: string = String((Json as object)?.['puid'] || '')
         const clientId: string = (Json as object)?.['clientId'] || ''
+        const accountInfo = (Json as object)?.['accountInfo'] as object
+        const imAccount = accountInfo?.['imAccount'] as object
+        const imEncryptedPassword: string = imAccount?.['password'] || ''
         // 对齐上游 parseFidList：fid→schoolname + unitConfigInfos[].schoolname
         const schoolNames: string[] = []
         const addSchool = (name: string): void => {
@@ -214,7 +219,8 @@ export class loginFunction {
           'fid': fid,
           'puid':puid,
           'clientId': clientId,
-          'schoolNames': schoolNames
+          'schoolNames': schoolNames,
+          'imEncryptedPassword': imEncryptedPassword
         }
 
         // Cache the successful result using hashed key
