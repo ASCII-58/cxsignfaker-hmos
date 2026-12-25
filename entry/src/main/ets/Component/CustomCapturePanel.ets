@@ -5,8 +5,10 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { camera } from '@kit.CameraKit';
 import { image } from '@kit.ImageKit';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
+import { curves, display } from '@kit.ArkUI';
 import UrlTools from '../utils/urlTools';
 import { ChaoxingUtils } from '../utils/utils';
+import { GridLine } from './GridLine';
 
 const TAG = 'CustomCapturePanel';
 const DOMAIN = 0x0016;
@@ -42,11 +44,15 @@ export struct CustomCapturePanel {
   onCancel?: () => void
 
   @State capturedCount: number = 0;
-  @State statusText: string = '正在准备相机…';
+  @State statusText: string = '';
   @State flashlightOn: boolean = false;
   @State fatalError: boolean = false;
   @State capturing: boolean = false;
   @State scanLinePos: number = 0;
+  @State isFocusBoxVisible: boolean = false;
+  @State focusBoxPosition: Edges = { top: 0, left: 0 };
+  @State isShowBlack: boolean = false;
+  @State flashBlackOpacity: number = 1;
 
   private xComponentController: XComponentController = new XComponentController();
   private surfaceId: string = '';
@@ -62,39 +68,38 @@ export struct CustomCapturePanel {
   private photoOutput?: camera.PhotoOutput;
   private photoSession?: camera.PhotoSession;
   private torchSupported: boolean = false;
+  private focusBoxTimer: number = -1;
+  private readonly focusBoxSize: Size = { width: 80, height: 80 };
 
   private actionVerb(): string {
     return this.mode === 'scan' ? '扫' : '拍';
   }
 
-  aboutToAppear() {
-    this.statusText = this.mode === 'scan' ? '将二维码放入框内' : '对准后点击快门拍照';
-  }
-
   aboutToDisappear() {
+    if (this.focusBoxTimer !== -1) {
+      clearTimeout(this.focusBoxTimer);
+    }
     this.teardown();
   }
 
-  /** 底部工具栏按钮：官方扫码器的图标 + 文字标签样式 */
+  /** 底部圆形工具按钮：图标 + 文字标签 */
   @Builder
-  ToolButton(label: string, icon: Resource, enabled: boolean, action: () => void) {
+  ToolButton(label: string, icon: Resource, enabled: boolean, active: boolean, action: () => void) {
     Column({ space: 4 }) {
       Stack({ alignContent: Alignment.Center }) {
         Column()
           .width(44)
           .height(44)
           .borderRadius(22)
-          .backgroundColor($r('app.color.text_on_primary'))
-          .opacity(0.18)
-        SymbolGlyph(icon)
-          .fontSize(22)
-          .fontColor([$r('app.color.text_on_primary')])
-          .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+          .backgroundColor(active ? $r('app.color.capture_flash_active') : $r('app.color.capture_button_bg'))
+        Image(icon)
+          .width(22)
+          .height(22)
       }
       .width(44)
       .height(44)
       Text(label)
-        .fontSize(12)
+        .fontSize(11)
         .fontColor($r('app.color.text_on_primary'))
     }
     .width(64)
@@ -103,53 +108,136 @@ export struct CustomCapturePanel {
     .onClick(() => action())
   }
 
-  /** 居中方形取景框：四周压暗 + 四角白边 + 扫描线 */
+  /** 扫码模式：方形取景框 + 四角白边 + 扫描线；拍照模式：三分构图网格 */
   @Builder
   ViewfinderOverlay() {
-    Column() {
-      Column().width('100%').layoutWeight(1).backgroundColor('#66000000')
-      Row() {
-        Column().width('14%').height('100%').backgroundColor('#66000000')
-        Stack({ alignContent: Alignment.Center }) {
-          // 四角描边
-          Column().width(32).height(32)
-            .border({ width: { top: 3, left: 3 }, color: $r('app.color.text_on_primary') })
-            .borderRadius({ topLeft: 10 })
-            .position({ x: 0, y: 0 })
-          Column().width(32).height(32)
-            .border({ width: { top: 3, right: 3 }, color: $r('app.color.text_on_primary') })
-            .borderRadius({ topRight: 10 })
-            .position({ x: '100%', y: 0 }).translate({ x: '-100%' })
-          Column().width(32).height(32)
-            .border({ width: { bottom: 3, left: 3 }, color: $r('app.color.text_on_primary') })
-            .borderRadius({ bottomLeft: 10 })
-            .position({ x: 0, y: '100%' }).translate({ y: '-100%' })
-          Column().width(32).height(32)
-            .border({ width: { bottom: 3, right: 3 }, color: $r('app.color.text_on_primary') })
-            .borderRadius({ bottomRight: 10 })
-            .position({ x: '100%', y: '100%' }).translate({ x: '-100%', y: '-100%' })
-          if (this.mode === 'scan' && !this.fatalError) {
-            Column()
-              .width('90%')
-              .height(2)
-              .backgroundColor($r('app.color.signed'))
-              .position({ x: '5%', y: `${this.scanLinePos * 100}%` })
-              .onAppear(() => {
-                this.getUIContext().animateTo(
-                  { duration: 1800, iterations: -1, playMode: PlayMode.Alternate, curve: Curve.Linear },
-                  () => { this.scanLinePos = 1; });
-              })
+    if (this.mode === 'scan') {
+      Column() {
+        Column().width('100%').layoutWeight(1).backgroundColor($r('app.color.capture_overlay'))
+        Row() {
+          Column().width('14%').height('100%').backgroundColor($r('app.color.capture_overlay'))
+          Stack({ alignContent: Alignment.Center }) {
+            // 四角描边
+            Column().width(32).height(32)
+              .border({ width: { top: 3, left: 3 }, color: $r('app.color.text_on_primary') })
+              .borderRadius({ topLeft: 10 })
+              .position({ x: 0, y: 0 })
+            Column().width(32).height(32)
+              .border({ width: { top: 3, right: 3 }, color: $r('app.color.text_on_primary') })
+              .borderRadius({ topRight: 10 })
+              .position({ x: '100%', y: 0 }).translate({ x: '-100%' })
+            Column().width(32).height(32)
+              .border({ width: { bottom: 3, left: 3 }, color: $r('app.color.text_on_primary') })
+              .borderRadius({ bottomLeft: 10 })
+              .position({ x: 0, y: '100%' }).translate({ y: '-100%' })
+            Column().width(32).height(32)
+              .border({ width: { bottom: 3, right: 3 }, color: $r('app.color.text_on_primary') })
+              .borderRadius({ bottomRight: 10 })
+              .position({ x: '100%', y: '100%' }).translate({ x: '-100%', y: '-100%' })
+            if (!this.fatalError) {
+              Column()
+                .width('90%')
+                .height(2)
+                .backgroundColor($r('app.color.signed'))
+                .position({ x: '5%', y: `${this.scanLinePos * 100}%` })
+                .onAppear(() => {
+                  this.getUIContext().animateTo(
+                    { duration: 1800, iterations: -1, playMode: PlayMode.Alternate, curve: Curve.Linear },
+                    () => { this.scanLinePos = 1; });
+                })
+            }
           }
+          .width('72%')
+          .aspectRatio(1)
+          Column().width('14%').height('100%').backgroundColor($r('app.color.capture_overlay'))
         }
-        .width('72%')
-        .aspectRatio(1)
-        Column().width('14%').height('100%').backgroundColor('#66000000')
+        Column().width('100%').layoutWeight(1).backgroundColor($r('app.color.capture_overlay'))
       }
-      Column().width('100%').layoutWeight(1).backgroundColor('#66000000')
+      .width('100%')
+      .height('100%')
+      .opacity(this.fatalError ? 0.3 : 1)
+    } else {
+      Stack() {
+        GridLine()
+        if (this.isFocusBoxVisible) {
+          Image($r('app.media.focus_box'))
+            .width(this.focusBoxSize.width)
+            .height(this.focusBoxSize.height)
+            .position(this.focusBoxPosition)
+        }
+      }
+      .width('100%')
+      .height('100%')
+      .opacity(this.fatalError ? 0.3 : 1)
     }
-    .width('100%')
-    .height('100%')
-    .opacity(this.fatalError ? 0.3 : 1)
+  }
+
+  /** 点击预览对焦：坐标映射与对焦框取自 CustomCamera 的 PreviewScreenView */
+  private showFocusBox(event: ClickEvent) {
+    this.isFocusBoxVisible = true;
+    if (this.mode === 'photo' && this.photoSession) {
+      const displayRotation = (display.getDefaultDisplaySync()?.rotation ?? 0) * 90;
+      let point: camera.Point;
+      if (displayRotation === 0) {
+        point = { x: event.y / this.areaHeight, y: 1 - event.x / this.areaWidth };
+      } else if (displayRotation === 90) {
+        point = { x: 1 - event.x / this.areaWidth, y: 1 - event.y / this.areaHeight };
+      } else if (displayRotation === 180) {
+        point = { x: 1 - event.y / this.areaHeight, y: event.x / this.areaWidth };
+      } else {
+        point = { x: event.x / this.areaWidth, y: event.y / this.areaHeight };
+      }
+      try {
+        if (this.photoSession.isFocusModeSupported(camera.FocusMode.FOCUS_MODE_AUTO)) {
+          this.photoSession.setFocusMode(camera.FocusMode.FOCUS_MODE_AUTO);
+        }
+        if (this.photoSession.isExposureModeSupported(camera.ExposureMode.EXPOSURE_MODE_AUTO)) {
+          this.photoSession.setExposureMode(camera.ExposureMode.EXPOSURE_MODE_AUTO);
+        }
+        this.photoSession.setFocusPoint(point);
+        this.photoSession.setMeteringPoint(point);
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, `Set focus point failed: ${(e as Error).message}`);
+      }
+    }
+    let left = event.x - this.focusBoxSize.width / 2;
+    let top = event.y - this.focusBoxSize.height / 2;
+    left = Math.min(Math.max(left, 0), Math.max(this.areaWidth - this.focusBoxSize.width, 0));
+    top = Math.min(Math.max(top, 0), Math.max(this.areaHeight - this.focusBoxSize.height, 0));
+    this.focusBoxPosition = { left, top };
+    if (this.focusBoxTimer !== -1) {
+      clearTimeout(this.focusBoxTimer);
+    }
+    this.focusBoxTimer = setTimeout(() => {
+      this.focusBoxTimer = -1;
+      this.isFocusBoxVisible = false;
+      try {
+        if (this.photoSession?.isFocusModeSupported(camera.FocusMode.FOCUS_MODE_CONTINUOUS_AUTO)) {
+          this.photoSession.setFocusMode(camera.FocusMode.FOCUS_MODE_CONTINUOUS_AUTO);
+        }
+        if (this.photoSession?.isExposureModeSupported(camera.ExposureMode.EXPOSURE_MODE_CONTINUOUS_AUTO)) {
+          this.photoSession.setExposureMode(camera.ExposureMode.EXPOSURE_MODE_CONTINUOUS_AUTO);
+        }
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, `Restore focus mode failed: ${(e as Error).message}`);
+      }
+    }, 3000);
+  }
+
+  /** 拍照瞬间黑屏闪烁，取自 CustomCamera 的 PreviewScreenView */
+  private flashBlackAnim() {
+    this.flashBlackOpacity = 1;
+    this.isShowBlack = true;
+    animateToImmediately({
+      curve: curves.interpolatingSpring(1, 1, 410, 38),
+      delay: 50,
+      onFinish: () => {
+        this.isShowBlack = false;
+        this.flashBlackOpacity = 1;
+      }
+    }, () => {
+      this.flashBlackOpacity = 0;
+    });
   }
 
   private async ensureCameraPermission(): Promise<boolean> {
@@ -170,7 +258,6 @@ export struct CustomCapturePanel {
       return;
     }
     this.started = true;
-    this.statusText = '正在申请相机权限…';
     const granted = await this.ensureCameraPermission();
     if (!granted) {
       this.fatalError = true;
@@ -208,7 +295,6 @@ export struct CustomCapturePanel {
         }
         this.handleScanResult(data);
       });
-      this.statusText = '将二维码放入框内';
     } catch (e) {
       const err = e as BusinessError;
       hilog.error(DOMAIN, TAG, `Start custom scan failed. Code:${err.code}, message: ${err.message}`);
@@ -262,7 +348,6 @@ export struct CustomCapturePanel {
       } catch (e) {
         hilog.warn(DOMAIN, TAG, `Query flash support failed: ${(e as Error).message}`);
       }
-      this.statusText = '对准后点击快门拍照';
       hilog.info(DOMAIN, TAG, 'Photo camera started');
     } catch (e) {
       const err = e as BusinessError;
@@ -317,7 +402,6 @@ export struct CustomCapturePanel {
       return;
     }
     this.capturing = true;
-    this.statusText = '拍照中…';
     this.cancelCaptureTimer();
     this.captureTimer = setTimeout(() => {
       this.captureTimer = -1;
@@ -328,6 +412,7 @@ export struct CustomCapturePanel {
     }, CAPTURE_TIMEOUT_MS);
     try {
       await this.photoOutput.capture();
+      this.flashBlackAnim();
     } catch (e) {
       this.cancelCaptureTimer();
       this.capturing = false;
@@ -416,6 +501,7 @@ export struct CustomCapturePanel {
       return;
     }
     this.capturedCount++;
+    this.statusText = '';
     if (this.mode === 'scan') {
       this.onEnc?.(value);
     } else {
@@ -423,14 +509,11 @@ export struct CustomCapturePanel {
     }
     hilog.info(DOMAIN, TAG, `Collected ${this.actionVerb()} ${this.capturedCount}/${this.expectedCount}`);
     if (this.capturedCount >= this.expectedCount) {
-      this.statusText = `已收满全部 ${this.expectedCount} 个，正在处理…`;
       this.cancelScheduledRescan();
       this.onComplete?.();
       this.teardown();
       return;
     }
-    this.statusText = `已${this.actionVerb()} ${this.capturedCount}/${this.expectedCount}，` +
-      (this.mode === 'scan' ? '请换下一个码' : '继续拍下一张');
   }
 
   private scheduleRescan(delayMs: number) {
@@ -554,27 +637,44 @@ export struct CustomCapturePanel {
         .onDestroy(() => {
           this.teardown();
         })
+        .onClick((event: ClickEvent) => {
+          if (this.mode === 'photo' && !this.fatalError) {
+            this.showFocusBox(event);
+          }
+        })
 
       this.ViewfinderOverlay()
+
+      if (this.isShowBlack) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(Color.Black)
+          .opacity(this.flashBlackOpacity)
+          .hitTestBehavior(HitTestMode.Transparent)
+      }
 
       Column() {
         Column({ space: 10 }) {
           Row() {
-            Row({ space: 4 }) {
-              SymbolGlyph($r('sys.symbol.xmark'))
-                .fontSize(18)
-                .fontColor([$r('app.color.text_on_primary')])
-                .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-              Text('取消')
-                .fontSize(14)
-                .fontColor($r('app.color.text_on_primary'))
+            Stack({ alignContent: Alignment.Center }) {
+              Column()
+                .width(40)
+                .height(40)
+                .borderRadius(20)
+                .backgroundColor($r('app.color.capture_overlay'))
+              Image($r('app.media.capture_close'))
+                .width(20)
+                .height(20)
             }
+            .width(40)
+            .height(40)
             .onClick(() => {
               this.teardown();
               this.onCancel?.();
             })
             Blank()
-            Text(this.mode === 'scan' ? '连续扫码' : '连续拍照')
+            Text(this.mode === 'scan' ? '扫码签到' : '拍照签到')
               .fontSize(16)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_on_primary'))
@@ -583,28 +683,9 @@ export struct CustomCapturePanel {
               .fontSize(14)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_on_primary'))
-          }
-          .width('100%')
-          .padding({ left: 20, right: 20 })
-
-          Progress({
-            value: this.capturedCount,
-            total: Math.max(1, this.expectedCount),
-            type: ProgressType.Linear
-          })
-            .style({ strokeWidth: 4 })
-            .color($r('app.color.signed'))
-            .width('100%')
-            .padding({ left: 20, right: 20 })
-
-          Row() {
-            Text(`已${this.actionVerb()} ${this.capturedCount} / 共 ${this.expectedCount} 个`)
-              .fontSize(13)
-              .fontColor($r('app.color.text_on_primary'))
-            Blank()
-            Text(`${Math.round(this.capturedCount / Math.max(1, this.expectedCount) * 100)}%`)
-              .fontSize(13)
-              .fontColor($r('app.color.text_on_primary'))
+              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+              .borderRadius(16)
+              .backgroundColor($r('app.color.capture_overlay'))
           }
           .width('100%')
           .padding({ left: 20, right: 20 })
@@ -615,16 +696,21 @@ export struct CustomCapturePanel {
         Blank()
 
         Column({ space: 18 }) {
-          Text(this.statusText)
-            .fontSize(14)
-            .fontColor($r('app.color.text_on_primary'))
-            .textAlign(TextAlign.Center)
-            .maxLines(2)
-            .padding({ left: 24, right: 24 })
+          if (this.statusText.length > 0) {
+            Text(this.statusText)
+              .fontSize(13)
+              .fontColor($r('app.color.text_on_primary'))
+              .textAlign(TextAlign.Center)
+              .maxLines(2)
+              .padding({ left: 14, right: 14, top: 8, bottom: 8 })
+              .borderRadius(18)
+              .backgroundColor($r('app.color.capture_overlay'))
+          }
 
           Row() {
-            this.ToolButton('图库', $r('sys.symbol.picture'),
+            this.ToolButton('图库', $r('app.media.capture_gallery'),
               !this.fatalError && this.capturedCount < this.expectedCount,
+              false,
               (): void => { this.pickFromGallery(); })
 
             Blank()
@@ -632,18 +718,20 @@ export struct CustomCapturePanel {
             if (this.mode === 'photo') {
               Stack({ alignContent: Alignment.Center }) {
                 Column()
-                  .width(72)
-                  .height(72)
-                  .borderRadius(36)
-                  .border({ width: 3, color: $r('app.color.text_on_primary') })
+                  .width(64)
+                  .height(64)
+                  .borderRadius(32)
+                  .border({ width: 1, color: $r('app.color.text_on_primary') })
                 Column()
-                  .width(58)
-                  .height(58)
-                  .borderRadius(29)
-                  .backgroundColor($r('app.color.text_on_primary'))
+                  .width(48)
+                  .height(48)
+                  .borderRadius(24)
+                  .border({ width: 24, color: $r('app.color.text_on_primary') })
+                  .scale({ x: this.capturing ? 0.86 : 1, y: this.capturing ? 0.86 : 1 })
+                  .animation({ duration: 150, curve: Curve.EaseOut })
               }
-              .width(72)
-              .height(72)
+              .width(64)
+              .height(64)
               .enabled(!this.fatalError && !this.capturing && this.capturedCount < this.expectedCount)
               .opacity(this.fatalError || this.capturing || this.capturedCount >= this.expectedCount ? 0.4 : 1)
               .onClick(() => this.takePhoto())
@@ -651,8 +739,9 @@ export struct CustomCapturePanel {
 
             Blank()
 
-            this.ToolButton('照明', this.flashlightOn ? $r('sys.symbol.lightbulb_fill') : $r('sys.symbol.lightbulb'),
+            this.ToolButton('照明', $r('app.media.capture_flash'),
               !this.fatalError && (this.mode === 'scan' || this.torchSupported),
+              this.flashlightOn,
               (): void => { this.toggleFlashlight(); })
           }
           .width('100%')
@@ -660,7 +749,7 @@ export struct CustomCapturePanel {
           .alignItems(VerticalAlign.Center)
         }
         .width('100%')
-        .padding({ bottom: 40 })
+        .padding({ bottom: 44 })
       }
       .width('100%')
       .height('100%')

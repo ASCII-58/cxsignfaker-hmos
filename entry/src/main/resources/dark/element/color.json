@@ -159,6 +159,18 @@
     {
       "name": "segment_track",
       "value": "#2B3138"
+    },
+    {
+      "name": "capture_overlay",
+      "value": "#66000000"
+    },
+    {
+      "name": "capture_button_bg",
+      "value": "#664D4D4D"
+    },
+    {
+      "name": "capture_flash_active",
+      "value": "#FFD60A"
     }
   ]
 }

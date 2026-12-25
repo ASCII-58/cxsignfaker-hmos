@@ -368,7 +368,7 @@ export struct DebugPage {
   @Builder
   ScanDemoBuilder() {
     CustomCapturePanel({
-      mode: 'scan',
+      mode: 'photo',
       expectedCount: 1,
       onEnc: (enc: string) => {
         this.scanDemoLog = `已识别 enc（前12位）: ${enc.substring(0, 12)}…`;
