@@ -69,13 +69,23 @@ export struct CustomCapturePanel {
   @State focusBoxPosition: Edges = { top: 0, left: 0 };
   @State isShowBlack: boolean = false;
   @State flashBlackOpacity: number = 1;
+  @StorageLink('captureWindowActive') @Watch('onWindowActiveChanged') windowActive: boolean = true;
 
   private xComponentController: XComponentController = new XComponentController();
   private surfaceId: string = '';
   private areaWidth: number = 0;
   private areaHeight: number = 0;
+  private surfaceWidth: number = 0;
+  private surfaceHeight: number = 0;
+  @State private previewWidth: number = 0;
+  @State private previewHeight: number = 0;
+  private previewProfile?: camera.Profile;
+  private previewRatio: number = 1;
   private started: boolean = false;
   private released: boolean = false;
+  private lifecycleSeq: number = 0;
+  private scanInitialized: boolean = false;
+  private scanRunning: boolean = false;
   private resumeTimer: number = -1;
   private captureTimer: number = -1;
   private cameraManager?: camera.CameraManager;
@@ -96,6 +106,14 @@ export struct CustomCapturePanel {
       clearTimeout(this.focusBoxTimer);
     }
     this.teardown();
+  }
+
+  private onWindowActiveChanged() {
+    if (this.windowActive) {
+      this.tryStart();
+    } else {
+      this.suspend();
+    }
   }
 
   /** 底部圆形工具按钮：图标 + 文字标签 */
@@ -128,49 +146,39 @@ export struct CustomCapturePanel {
   @Builder
   ViewfinderOverlay() {
     if (this.mode === 'scan') {
-      Column() {
-        Column().width('100%').layoutWeight(1).backgroundColor($r('app.color.capture_overlay'))
-        Row() {
-          Column().width('14%').height('100%').backgroundColor($r('app.color.capture_overlay'))
-          Stack({ alignContent: Alignment.Center }) {
-            // 四角描边
-            Column().width(32).height(32)
-              .border({ width: { top: 3, left: 3 }, color: $r('app.color.text_on_primary') })
-              .borderRadius({ topLeft: 10 })
-              .position({ x: 0, y: 0 })
-            Column().width(32).height(32)
-              .border({ width: { top: 3, right: 3 }, color: $r('app.color.text_on_primary') })
-              .borderRadius({ topRight: 10 })
-              .position({ x: '100%', y: 0 }).translate({ x: '-100%' })
-            Column().width(32).height(32)
-              .border({ width: { bottom: 3, left: 3 }, color: $r('app.color.text_on_primary') })
-              .borderRadius({ bottomLeft: 10 })
-              .position({ x: 0, y: '100%' }).translate({ y: '-100%' })
-            Column().width(32).height(32)
-              .border({ width: { bottom: 3, right: 3 }, color: $r('app.color.text_on_primary') })
-              .borderRadius({ bottomRight: 10 })
-              .position({ x: '100%', y: '100%' }).translate({ x: '-100%', y: '-100%' })
-            if (!this.fatalError) {
-              Column()
-                .width('90%')
-                .height(2)
-                .backgroundColor($r('app.color.signed'))
-                .position({ x: '5%', y: `${this.scanLinePos * 100}%` })
-                .onAppear(() => {
-                  this.getUIContext().animateTo(
-                    { duration: 1800, iterations: -1, playMode: PlayMode.Alternate, curve: Curve.Linear },
-                    () => { this.scanLinePos = 1; });
-                })
-            }
-          }
-          .width('72%')
-          .aspectRatio(1)
-          Column().width('14%').height('100%').backgroundColor($r('app.color.capture_overlay'))
+      Stack({ alignContent: Alignment.Center }) {
+        // 四角描边
+        Column().width(32).height(32)
+          .border({ width: { top: 3, left: 3 }, color: $r('app.color.text_on_primary') })
+          .borderRadius({ topLeft: 10 })
+          .position({ x: 0, y: 0 })
+        Column().width(32).height(32)
+          .border({ width: { top: 3, right: 3 }, color: $r('app.color.text_on_primary') })
+          .borderRadius({ topRight: 10 })
+          .position({ x: '100%', y: 0 }).translate({ x: '-100%' })
+        Column().width(32).height(32)
+          .border({ width: { bottom: 3, left: 3 }, color: $r('app.color.text_on_primary') })
+          .borderRadius({ bottomLeft: 10 })
+          .position({ x: 0, y: '100%' }).translate({ y: '-100%' })
+        Column().width(32).height(32)
+          .border({ width: { bottom: 3, right: 3 }, color: $r('app.color.text_on_primary') })
+          .borderRadius({ bottomRight: 10 })
+          .position({ x: '100%', y: '100%' }).translate({ x: '-100%', y: '-100%' })
+        if (!this.fatalError) {
+          Column()
+            .width('90%')
+            .height(2)
+            .backgroundColor($r('app.color.signed'))
+            .position({ x: '5%', y: `${this.scanLinePos * 100}%` })
+            .onAppear(() => {
+              this.getUIContext().animateTo(
+                { duration: 1800, iterations: -1, playMode: PlayMode.Alternate, curve: Curve.Linear },
+                () => { this.scanLinePos = 1; });
+            })
         }
-        Column().width('100%').layoutWeight(1).backgroundColor($r('app.color.capture_overlay'))
       }
-      .width('100%')
-      .height('100%')
+      .width('72%')
+      .aspectRatio(1)
       .opacity(this.fatalError ? 0.3 : 1)
     } else {
       Stack() {
@@ -270,14 +278,26 @@ export struct CustomCapturePanel {
 
   /** surface 与尺寸都就绪后只启动一次 */
   private async tryStart() {
-    if (this.started || this.released || !this.surfaceId || this.areaWidth <= 0 || this.areaHeight <= 0) {
+    if (this.started || this.released || !this.windowActive ||
+      !this.surfaceId || this.areaWidth <= 0 || this.areaHeight <= 0) {
+      return;
+    }
+    if (this.mode === 'photo' && (!this.previewProfile || this.surfaceWidth <= 0 ||
+      Math.abs(this.surfaceWidth - this.previewWidth) > 1 ||
+      Math.abs(this.surfaceHeight - this.previewHeight) > 1)) {
       return;
     }
     this.started = true;
+    const token = ++this.lifecycleSeq;
     const granted = await this.ensureCameraPermission();
     if (!granted) {
+      this.started = false;
       this.fatalError = true;
       this.statusText = '未获得相机权限，请到系统设置开启后重试';
+      return;
+    }
+    if (this.released || !this.windowActive || token !== this.lifecycleSeq) {
+      this.started = false;
       return;
     }
     if (this.mode === 'scan') {
@@ -296,7 +316,10 @@ export struct CustomCapturePanel {
         // 图库选码由 detectBarcode.decode 单独处理
         enableAlbum: false
       };
-      customScan.init(options);
+      if (!this.scanInitialized) {
+        customScan.init(options);
+        this.scanInitialized = true;
+      }
       const viewControl: customScan.ViewControl = {
         width: this.areaWidth,
         height: this.areaHeight,
@@ -311,7 +334,9 @@ export struct CustomCapturePanel {
         }
         this.handleScanResult(data);
       });
+      this.scanRunning = true;
     } catch (e) {
+      this.scanRunning = false;
       const err = e as BusinessError;
       hilog.error(DOMAIN, TAG, `Start custom scan failed. Code:${err.code}, message: ${err.message}`);
       this.fatalError = true;
@@ -332,11 +357,13 @@ export struct CustomCapturePanel {
       }
       const capability = this.cameraManager.getSupportedOutputCapability(
         backCamera, camera.SceneMode.NORMAL_PHOTO);
-      const previewProfile = capability.previewProfiles[0];
+      const previewProfile = this.previewProfile ?? capability.previewProfiles[0];
       const ratio = previewProfile.size.width / previewProfile.size.height;
-      const photoProfile = capability.photoProfiles.find((p: camera.Profile) =>
+      const photoProfile = capability.photoProfiles.filter((p: camera.Profile) =>
         p.format === camera.CameraFormat.CAMERA_FORMAT_JPEG &&
-        Math.abs(p.size.width / p.size.height - ratio) < 0.01) ?? capability.photoProfiles[0];
+        Math.abs(p.size.width / p.size.height - ratio) < 0.01)
+        .sort((a: camera.Profile, b: camera.Profile) =>
+          b.size.width * b.size.height - a.size.width * a.size.height)[0] ?? capability.photoProfiles[0];
       if (!previewProfile || !photoProfile) {
         throw new Error('No available camera profile');
       }
@@ -356,6 +383,16 @@ export struct CustomCapturePanel {
       await this.photoSession.commitConfig();
       stage = 'startSession';
       await this.photoSession.start();
+      try {
+        if (this.photoSession.isFocusModeSupported(camera.FocusMode.FOCUS_MODE_CONTINUOUS_AUTO)) {
+          this.photoSession.setFocusMode(camera.FocusMode.FOCUS_MODE_CONTINUOUS_AUTO);
+        }
+        if (this.photoSession.isExposureModeSupported(camera.ExposureMode.EXPOSURE_MODE_CONTINUOUS_AUTO)) {
+          this.photoSession.setExposureMode(camera.ExposureMode.EXPOSURE_MODE_CONTINUOUS_AUTO);
+        }
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, `Enable continuous auto focus failed: ${(e as Error).message}`);
+      }
       // isFlashModeSupported 要求在 commitConfig 之后调用，否则会话未配置会导致 start 报 7400103
       try {
         this.torchSupported = this.photoSession.hasFlash() &&
@@ -401,7 +438,7 @@ export struct CustomCapturePanel {
       const filePath = `${dir}/${ChaoxingUtils.generatePhotoName()}.jpg`;
       const file = fs.openSync(filePath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
       try {
-        fs.writeSync(file.fd, new Uint8Array(buffer));
+        fs.writeSync(file.fd, buffer);
       } finally {
         fs.closeSync(file);
       }
@@ -596,20 +633,22 @@ export struct CustomCapturePanel {
     }
   }
 
-  /** 幂等释放：停掉相机流并回收资源 */
-  private async teardown() {
-    if (this.released) {
+  /** 锁屏或退后台时系统强制断流，暂停相机流并在回前台后重建 */
+  private async suspend() {
+    if (this.released || !this.started) {
       return;
     }
-    this.released = true;
+    this.lifecycleSeq++;
+    this.started = false;
     this.cancelScheduledRescan();
     this.cancelCaptureTimer();
+    this.capturing = false;
     if (this.mode === 'scan') {
-      try { await customScan.stop(); } catch (e) {
-        hilog.warn(DOMAIN, TAG, `Stop custom scan failed: ${(e as Error).message}`);
-      }
-      try { await customScan.release(); } catch (e) {
-        hilog.warn(DOMAIN, TAG, `Release custom scan failed: ${(e as Error).message}`);
+      if (this.scanRunning) {
+        try { await customScan.stop(); } catch (e) {
+          hilog.warn(DOMAIN, TAG, `Suspend custom scan failed: ${(e as Error).message}`);
+        }
+        this.scanRunning = false;
       }
       return;
     }
@@ -617,7 +656,7 @@ export struct CustomCapturePanel {
       hilog.warn(DOMAIN, TAG, `Off photoAvailable failed: ${(e as Error).message}`);
     }
     try { await this.photoSession?.stop(); } catch (e) {
-      hilog.warn(DOMAIN, TAG, `Stop photo session failed: ${(e as Error).message}`);
+      hilog.warn(DOMAIN, TAG, `Suspend photo session failed: ${(e as Error).message}`);
     }
     try { await this.photoSession?.release(); } catch (e) {
       hilog.warn(DOMAIN, TAG, `Release photo session failed: ${(e as Error).message}`);
@@ -631,6 +670,29 @@ export struct CustomCapturePanel {
     try { await this.cameraInput?.close(); } catch (e) {
       hilog.warn(DOMAIN, TAG, `Close camera input failed: ${(e as Error).message}`);
     }
+    this.photoSession = undefined;
+    this.previewOutput = undefined;
+    this.photoOutput = undefined;
+    this.cameraInput = undefined;
+    this.fatalError = false;
+  }
+
+  /** 幂等释放：停掉相机流并回收资源 */
+  private async teardown() {
+    if (this.released) {
+      return;
+    }
+    await this.suspend();
+    this.released = true;
+    if (this.mode === 'scan') {
+      if (this.scanInitialized) {
+        try { await customScan.release(); } catch (e) {
+          hilog.warn(DOMAIN, TAG, `Release custom scan failed: ${(e as Error).message}`);
+        }
+        this.scanInitialized = false;
+      }
+      return;
+    }
   }
 
   build() {
@@ -640,18 +702,18 @@ export struct CustomCapturePanel {
         type: XComponentType.SURFACE,
         controller: this.xComponentController
       })
-        .width('100%')
-        .height('100%')
+        .width(this.mode === 'photo' && this.previewWidth > 0 ? this.previewWidth : '100%')
+        .height(this.mode === 'photo' && this.previewHeight > 0 ? this.previewHeight : '100%')
         .onLoad(() => {
           this.surfaceId = this.xComponentController.getXComponentSurfaceId();
+          this.ensurePreviewAspect();
           this.tryStart();
         })
         .onAreaChange((_oldArea: Area, newArea: Area) => {
-          // Area 的尺寸为 Length（number | string | Resource），相机流只接受 number（vp）
           const w = newArea.width;
           const h = newArea.height;
-          this.areaWidth = typeof w === 'number' ? w : 0;
-          this.areaHeight = typeof h === 'number' ? h : 0;
+          this.surfaceWidth = typeof w === 'number' ? w : 0;
+          this.surfaceHeight = typeof h === 'number' ? h : 0;
           this.tryStart();
         })
         .onDestroy(() => {
@@ -777,6 +839,73 @@ export struct CustomCapturePanel {
     }
     .width('100%')
     .height('100%')
+    .clip(true)
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      const w = newArea.width;
+      const h = newArea.height;
+      this.areaWidth = typeof w === 'number' ? w : 0;
+      this.areaHeight = typeof h === 'number' ? h : 0;
+      this.updatePreviewLayout();
+      if (this.mode === 'photo') {
+        this.ensurePreviewAspect();
+      }
+      this.tryStart();
+    })
     .backgroundColor(Color.Black)
+  }
+
+  /** 按所选预览流比例铺满组件：超出裁剪、不变形，避免相机流被拉伸 */
+  private updatePreviewLayout() {
+    if (this.areaWidth <= 0 || this.areaHeight <= 0) {
+      return;
+    }
+    if (this.mode !== 'photo' || !this.previewProfile) {
+      this.previewWidth = this.areaWidth;
+      this.previewHeight = this.areaHeight;
+      return;
+    }
+    if (this.previewRatio > this.areaWidth / this.areaHeight) {
+      this.previewHeight = this.areaHeight;
+      this.previewWidth = this.areaHeight * this.previewRatio;
+    } else {
+      this.previewWidth = this.areaWidth;
+      this.previewHeight = this.areaWidth / this.previewRatio;
+    }
+  }
+
+  /** 按屏幕旋转折算预览流显示比例，优先同比例最高分辨率，避免放大导致的模糊 */
+  private async ensurePreviewAspect() {
+    if (this.mode !== 'photo' || this.previewProfile || this.areaWidth <= 0 || this.areaHeight <= 0) {
+      return;
+    }
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const manager = camera.getCameraManager(context);
+      const cameras = manager.getSupportedCameras();
+      const backCamera = cameras.find((c: camera.CameraDevice) =>
+        c.cameraPosition === camera.CameraPosition.CAMERA_POSITION_BACK) ?? cameras[0];
+      if (!backCamera) {
+        return;
+      }
+      const capability = manager.getSupportedOutputCapability(backCamera, camera.SceneMode.NORMAL_PHOTO);
+      const screenRatio = this.areaWidth / this.areaHeight;
+      const displayRotation = (display.getDefaultDisplaySync()?.rotation ?? 0) * 90;
+      const isRevert = (backCamera.cameraOrientation + displayRotation) % 180 !== 0;
+      const displayedRatio = (p: camera.Profile): number => isRevert
+        ? p.size.height / p.size.width
+        : p.size.width / p.size.height;
+      const best = capability.previewProfiles.reduce((prev: camera.Profile, p: camera.Profile) => {
+        const diff = Math.abs(displayedRatio(p) - screenRatio) - Math.abs(displayedRatio(prev) - screenRatio);
+        if (Math.abs(diff) > 0.01) {
+          return diff < 0 ? p : prev;
+        }
+        return p.size.width * p.size.height > prev.size.width * prev.size.height ? p : prev;
+      }, capability.previewProfiles[0]);
+      this.previewRatio = displayedRatio(best);
+      this.previewProfile = best;
+      this.updatePreviewLayout();
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `Choose preview profile failed: ${(e as Error).message}`);
+    }
   }
 }

@@ -113,6 +113,12 @@ export default class EntryAbility extends UIAbility {
   async onWindowStageCreate(windowStage: window.WindowStage): Promise<void> {
 
     try {
+      windowStage.on('windowStageEvent', (event: window.WindowStageEventType) => {
+        const active = event === window.WindowStageEventType.SHOWN ||
+          event === window.WindowStageEventType.ACTIVE ||
+          event === window.WindowStageEventType.RESUMED;
+        AppStorage.setOrCreate('captureWindowActive', active);
+      });
       // 确保数据库初始化完成（带超时）
       await this.waitForDatabaseInit();
 
@@ -185,12 +191,14 @@ export default class EntryAbility extends UIAbility {
 
   onForeground(): void {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onForeground');
+    AppStorage.setOrCreate('captureWindowActive', true);
     // 从后台切回前台视为一次打开，当天首次成功前允许补传
     this.maybeAutoSyncLeaderboard();
   }
 
   onBackground(): void {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');
+    AppStorage.setOrCreate('captureWindowActive', false);
   }
 
   /**
