@@ -6,11 +6,11 @@ parents: []
 sourceFiles:
   - entry/hvigorfile.ts
   - entry/patch.json
-gitBaseline: 85fe66067cef1d1e1a5dd79bcf8b3861fed84d89
+gitBaseline: bcfc6d696e587d062a186e6d21a388e3e980918b
 templateVersion: 1
 language: zh
 status: skeleton
-generatedAt: 2026-12-13T00:31:24.389Z
+generatedAt: 2026-12-22T12:41:39.635Z
 ---
 
 # entry
