@@ -1,5 +1,5 @@
 import { customScan, detectBarcode, scanBarcode, scanCore } from '@kit.ScanKit';
-import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
+import { abilityAccessCtrl, common, Context, Permissions } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { camera } from '@kit.CameraKit';
@@ -20,8 +20,24 @@ const INVALID_RESUME_MS = 1200;
 /** 拍照回调未到达时的兜底解锁时间 */
 const CAPTURE_TIMEOUT_MS = 5000;
 const CAMERA_PERMISSION: Permissions = 'ohos.permission.CAMERA';
+const CAPTURE_CACHE_SUBDIR = 'capture';
 
 export type CaptureMode = 'scan' | 'photo';
+
+/** 删除本组件写入 cacheDir/capture 的临时照片；图库 URI 与其他缓存文件不受影响 */
+export function cleanupCaptureFiles(context: Context, uris: string[]): void {
+  const prefix = `${context.cacheDir}/${CAPTURE_CACHE_SUBDIR}/`;
+  for (const uri of uris) {
+    if (!uri.startsWith(prefix) || uri.includes('..')) {
+      continue;
+    }
+    try {
+      fs.unlinkSync(uri);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `Cleanup capture file failed: ${(e as Error).message}`);
+    }
+  }
+}
 
 /**
  * 官方扫码样式的全屏取景面板，一个组件支持两种连续采集模式：
@@ -378,7 +394,11 @@ export struct CustomCapturePanel {
         throw new Error('Empty JPEG data');
       }
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      const filePath = `${context.cacheDir}/${ChaoxingUtils.generatePhotoName()}.jpg`;
+      const dir = `${context.cacheDir}/${CAPTURE_CACHE_SUBDIR}`;
+      if (!fs.accessSync(dir)) {
+        fs.mkdirSync(dir, true);
+      }
+      const filePath = `${dir}/${ChaoxingUtils.generatePhotoName()}.jpg`;
       const file = fs.openSync(filePath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
       try {
         fs.writeSync(file.fd, new Uint8Array(buffer));

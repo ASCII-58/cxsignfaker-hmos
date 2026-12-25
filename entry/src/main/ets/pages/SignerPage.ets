@@ -26,7 +26,7 @@ import { geoLocationManager } from '@kit.LocationKit';
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { CaptchaComponent, CaptchaUserParam } from '../Component/Captcha';
 import { preferences } from '@kit.ArkData';
-import { CustomCapturePanel } from '../Component/CustomCapturePanel';
+import { cleanupCaptureFiles, CustomCapturePanel } from '../Component/CustomCapturePanel';
 import { PREF_CUSTOM_SCAN_ENABLED, SETTINGS_PREF_NAME } from '../utils/settingsKeys';
 
 const TAG = 'SignerPage';
@@ -1188,6 +1188,10 @@ export struct SignPage {
   /** 拍照面板收满或取消：把结果交给 photoPicker 上传 */
   private finishPhotoCapture(collected: boolean = true) {
     this.photoCaptureShow = false
+    if (!collected) {
+      const context = this.getUIContext().getHostContext() as Context;
+      cleanupCaptureFiles(context, this.photoCaptureUrisBuf);
+    }
     const uris = collected ? this.photoCaptureUrisBuf.slice() : []
     this.photoCaptureUrisBuf = []
     this.photoCaptureUris = uris

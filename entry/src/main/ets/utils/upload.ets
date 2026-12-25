@@ -170,42 +170,48 @@ export async function uploadImageForObject(context: Context, cookies: string, pu
     data: [{ name: 'puid', value: puid }]
   };
   const task = await request.uploadFile(context, uploadConfig);
-  return await new Promise<string>((resolve, reject) => {
-    let settled = false;
-    if (onProgress) {
-      task.on('progress', (uploadedSize: number, totalSize: number) => {
-        hilog.info(DOMAIN, TAG, 'upload progress: %d/%d', uploadedSize, totalSize);
-        if (totalSize > 0 && uploadedSize <= totalSize) {
-          onProgress(Math.min(100, Math.round(uploadedSize * 100 / totalSize)));
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      let settled = false;
+      if (onProgress) {
+        task.on('progress', (uploadedSize: number, totalSize: number) => {
+          hilog.info(DOMAIN, TAG, 'upload progress: %d/%d', uploadedSize, totalSize);
+          if (totalSize > 0 && uploadedSize <= totalSize) {
+            onProgress(Math.min(100, Math.round(uploadedSize * 100 / totalSize)));
+          }
+        });
+      }
+      task.on('headerReceive', (value) => {
+        if (settled || !(value && value['body'])) {
+          return;
+        }
+        try {
+          const bodyObj = JSON.parse(value['body']) as object;
+          const objectId = bodyObj['objectId'] as string;
+          if (objectId) {
+            settled = true;
+            resolve(objectId);
+          }
+        } catch (e) {
+          hilog.error(DOMAIN, TAG, 'Failed to parse upload response', e);
         }
       });
-    }
-    task.on('headerReceive', (value) => {
-      if (settled || !(value && value['body'])) {
-        return;
-      }
-      try {
-        const bodyObj = JSON.parse(value['body']) as object;
-        const objectId = bodyObj['objectId'] as string;
-        if (objectId) {
+      task.on('fail', () => {
+        if (!settled) {
           settled = true;
-          resolve(objectId);
+          reject(new Error('图片上传失败'));
         }
-      } catch (e) {
-        hilog.error(DOMAIN, TAG, 'Failed to parse upload response', e);
-      }
+      });
+      setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          reject(new Error('图片上传超时'));
+        }
+      }, UPLOAD_TIMEOUT_MS);
     });
-    task.on('fail', () => {
-      if (!settled) {
-        settled = true;
-        reject(new Error('图片上传失败'));
-      }
-    });
-    setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        reject(new Error('图片上传超时'));
-      }
-    }, UPLOAD_TIMEOUT_MS);
-  });
+  } finally {
+    if (fs.accessSync(copyFilePath)) {
+      fs.unlinkSync(copyFilePath);
+    }
+  }
 }

@@ -6,6 +6,7 @@ import { Context } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
 import { JSON } from '@kit.ArkTS';
 import { uploadImageForObject } from '../utils/upload';
+import { cleanupCaptureFiles } from './CustomCapturePanel';
 
 const TAG = 'PhotoPicker';
 const DOMAIN = 0x0013;
@@ -238,6 +239,7 @@ export struct photoPicker {
     const tasks = this.signIdArray.map((signId: number, index: number): Promise<void> =>
       this.uploadOne(this.stateOf(signId), index, uriArr[index % uriArr.length], context, dbManager))
     await Promise.allSettled(tasks)
+    cleanupCaptureFiles(context, uriArr)
     this.states.forEach(st => {
       st.active = false
     })
